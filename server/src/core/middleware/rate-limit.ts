@@ -1,4 +1,6 @@
+import { loginInputSchema } from '@gestora/shared/auth';
 import { sql } from 'drizzle-orm';
+import type { Request } from 'express';
 import {
   rateLimit,
   type Options,
@@ -6,6 +8,7 @@ import {
   type Store,
 } from 'express-rate-limit';
 import { getDb } from '../../config/db';
+import { loginAttemptKey } from '../../modules/auth/tokens';
 import { AppError } from '../errors/app-error';
 import { getUserId } from './require-auth';
 
@@ -58,10 +61,13 @@ class PostgresStore implements Store {
  */
 const ACCOUNT_LIMIT_MAX = 1500;
 
+/** Fallos de login por email: el tope por IP no alcanza contra quien tiene muchas IPs. */
+const LOGIN_FAILURES_MAX = 30;
+
 function limiter(
   prefix: string,
   max: number,
-  keyGenerator?: Options['keyGenerator'],
+  options: Partial<Options> = {},
 ): RateLimitRequestHandler {
   return rateLimit({
     windowMs: WINDOW_MS,
@@ -69,7 +75,7 @@ function limiter(
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     store: new PostgresStore(prefix),
-    ...(keyGenerator && { keyGenerator }),
+    ...options,
     // Sin proxy la cabecera se ignora a propósito (`trust proxy`): el aviso de la librería sobra.
     validate: { xForwardedForHeader: false },
     handler: (_req, _res, next) => {
@@ -84,4 +90,17 @@ function limiter(
 export const authRateLimit = (name: string, max: number) => limiter(`auth:${name}`, max);
 
 /** Va después de `requireAuth`: cuenta por profesora, desde la IP que sea. */
-export const accountRateLimit = () => limiter('account', ACCOUNT_LIMIT_MAX, (req) => getUserId(req));
+export const accountRateLimit = () =>
+  limiter('account', ACCOUNT_LIMIT_MAX, { keyGenerator: (req) => getUserId(req) });
+
+/** El email como lo busca el login. */
+const loginEmail = (req: Request) => loginInputSchema.shape.email.safeParse(req.body?.email);
+
+/** Cuenta solo las entradas que fallan, exista o no la cuenta, desde la IP que sea. */
+export const loginEmailRateLimit = () =>
+  limiter('auth:login-email', LOGIN_FAILURES_MAX, {
+    skipSuccessfulRequests: true,
+    // Sin un email válido el pedido responde 400 sin probar ninguna contraseña.
+    skip: (req) => !loginEmail(req).success,
+    keyGenerator: (req) => loginAttemptKey(loginEmail(req).data!),
+  });

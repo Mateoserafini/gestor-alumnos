@@ -6,7 +6,7 @@ import { createGrade, createTeacher, resetTables } from './helpers';
 import { mountedApp, nameOf, paramsOf, type MountedRoute } from './routes';
 import { call, createCourseAs, createStudentAs, MISSING_ID, NOT_FOUND, type Method } from './teaching';
 
-const { app, routes } = mountedApp();
+const { app, routes, middleware } = mountedApp();
 
 /** Lo único que se puede pedir sin sesión. Sumar algo acá es una decisión de seguridad. */
 const PUBLIC = [
@@ -22,6 +22,34 @@ const concrete = (path: string, values: Record<string, string> = {}) =>
   path.replace(/:(\w+)/g, (_match, name: string) => values[name] ?? MISSING_ID);
 
 beforeEach(resetTables);
+
+/**
+ * Todo lo que corre por `use`, en orden. Ahí se puede responder sin ruta, así que sin estar acá no
+ * entra: sumar algo es una decisión de seguridad.
+ */
+const MIDDLEWARE = [
+  '/ <anonymous>', // helmet
+  '/ noStore',
+  '/ <anonymous>', // rejectForeignOrigins
+  '/ corsMiddleware',
+  '/ requireJson',
+  '/ jsonParser',
+  '/ cookieParser',
+  '/api/v1/me requireAuth',
+  '/api/v1/me <anonymous>', // accountRateLimit
+  '/api/v1/courses requireAuth',
+  '/api/v1/courses <anonymous>',
+  '/api/v1/students requireAuth',
+  '/api/v1/students <anonymous>',
+  '/ notFound',
+  '/ errorHandler',
+];
+
+describe('middleware montado', () => {
+  it('es solo el de la lista', () => {
+    expect(middleware).toEqual(MIDDLEWARE);
+  });
+});
 
 describe('rutas montadas', () => {
   it('se recorren todas, también las anidadas', () => {

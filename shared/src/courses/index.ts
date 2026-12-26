@@ -105,6 +105,7 @@ export const listCoursesQuerySchema = z.object({
     .string(INVALID_BODY)
     .trim()
     .max(SCHOOL_MAX_LENGTH, `El colegio admite hasta ${SCHOOL_MAX_LENGTH} caracteres.`)
+    .refine(isVisibleText, TEXT_NOT_ALLOWED)
     .transform((value) => value || undefined)
     .optional(),
   schoolYear: z

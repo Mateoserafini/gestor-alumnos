@@ -14,6 +14,7 @@ export interface MountedRoute {
 
 interface Layer {
   handle: ((...args: unknown[]) => unknown) & { stack?: Layer[] };
+  name: string;
   route?: { path: unknown; stack: Layer[]; methods: Record<string, boolean> };
 }
 
@@ -23,7 +24,7 @@ const join = (base: string, path: string) => `${base}${path}`.replace(/\/+/g, '/
  * Las rutas que la app monta de verdad. Express no guarda con qué prefijo se montó cada router, así
  * que se anota al pasar por `use` mientras se arma la app.
  */
-export function mountedApp(): { app: Express; routes: MountedRoute[] } {
+export function mountedApp(): { app: Express; routes: MountedRoute[]; middleware: string[] } {
   const prefixes = new Map<unknown, string>();
   const original = Router.prototype.use;
   const spy = vi.spyOn(Router.prototype, 'use').mockImplementation(function (
@@ -42,6 +43,8 @@ export function mountedApp(): { app: Express; routes: MountedRoute[] } {
   spy.mockRestore();
 
   const routes: MountedRoute[] = [];
+  /** Lo montado con `use`, en orden: `prefijo nombre`. */
+  const middleware: string[] = [];
   const walk = (stack: Layer[], base: string) => {
     for (const layer of stack) {
       if (layer.route) {
@@ -53,11 +56,13 @@ export function mountedApp(): { app: Express; routes: MountedRoute[] } {
         }
       } else if (layer.handle.stack) {
         walk(layer.handle.stack, join(base, prefixes.get(layer) ?? ''));
+      } else {
+        middleware.push(`${join(base, prefixes.get(layer) ?? '') || '/'} ${layer.name}`);
       }
     }
   };
   walk((app as unknown as { router: { stack: Layer[] } }).router.stack, '');
-  return { app, routes };
+  return { app, routes, middleware };
 }
 
 export const nameOf = ({ method, path }: MountedRoute) => `${method} ${path}`;

@@ -6,6 +6,7 @@ import type {
 } from '@gestora/shared/courses';
 import { getDb, type Executor } from '../../config/db';
 import { AppError, NotFoundError } from '../../core/errors/app-error';
+import { lockUser } from '../auth/auth.repository';
 import * as repository from './courses.repository';
 
 function toCourse(row: repository.CourseWithCount): Course {
@@ -51,6 +52,17 @@ export function assertNotArchived(course: repository.CourseRow): void {
   }
 }
 
+/**
+ * Lo que asigna posiciones toma primero la fila de la profesora, así va de a uno. El orden es siempre
+ * profesora y después cursos: quien ya tiene un curso tomado no pide la profesora.
+ */
+function writePanel<T>(userId: string, write: (tx: repository.Transaction) => Promise<T>): Promise<T> {
+  return getDb().transaction(async (tx) => {
+    await lockUser(tx, userId);
+    return write(tx);
+  });
+}
+
 export async function listCourses(userId: string, query: ListCoursesQuery): Promise<Course[]> {
   return (await repository.findCourses(getDb(), userId, query)).map(toCourse);
 }
@@ -65,8 +77,10 @@ export async function getCourse(
   return toCourse(row);
 }
 
-export async function createCourse(userId: string, input: CreateCourseInput): Promise<Course> {
-  return getCourse(userId, await repository.insertCourse(getDb(), userId, input));
+export function createCourse(userId: string, input: CreateCourseInput): Promise<Course> {
+  return writePanel(userId, async (tx) =>
+    getCourse(userId, await repository.insertCourse(tx, userId, input), tx),
+  );
 }
 
 export async function updateCourse(
@@ -100,14 +114,16 @@ export async function archiveCourse(userId: string, courseId: string): Promise<C
   return getCourse(userId, courseId);
 }
 
-export async function restoreCourse(userId: string, courseId: string): Promise<Course> {
-  await repository.setRestored(getDb(), userId, courseId);
-  return getCourse(userId, courseId);
+export function restoreCourse(userId: string, courseId: string): Promise<Course> {
+  return writePanel(userId, async (tx) => {
+    await repository.setRestored(tx, userId, courseId);
+    return getCourse(userId, courseId, tx);
+  });
 }
 
 /** Guarda el orden del panel: tienen que llegar todos los cursos activos, una vez cada uno. */
 export async function reorderCourses(userId: string, courseIds: string[]): Promise<Course[]> {
-  await getDb().transaction(async (tx) => {
+  await writePanel(userId, async (tx) => {
     const active = new Set(await repository.lockActiveCourseIds(tx, userId));
     const complete =
       courseIds.length === active.size &&

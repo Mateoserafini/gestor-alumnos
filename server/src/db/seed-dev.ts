@@ -21,10 +21,18 @@ export function assertSeedAllowed(source: Record<string, string | undefined>): v
   const refuse = (reason: string) => {
     throw new Error(`No se cargan los datos de prueba: ${reason}.`);
   };
-  if (source.NODE_ENV === 'production' || source.VERCEL) refuse('es un entorno de producción');
-  const url = new URL(parseEnv(source).DATABASE_URL);
-  // Los parámetros de la URL pueden reemplazar el host: no se admite ninguno.
-  if (url.hostname !== 'localhost' || url.pathname !== '/gestor_dev' || url.search) {
+  if (source.NODE_ENV === 'production' || source.VERCEL || source.VERCEL_ENV) {
+    refuse('es un entorno de producción');
+  }
+  const address = parseEnv(source).DATABASE_URL;
+  const url = new URL(address);
+  // Los parámetros de la URL pueden reemplazar el host: no se admite ni un `?` suelto.
+  if (
+    !['postgres:', 'postgresql:'].includes(url.protocol) ||
+    url.hostname !== 'localhost' ||
+    url.pathname !== '/gestor_dev' ||
+    address.includes('?')
+  ) {
     refuse('la base tiene que ser gestor_dev en localhost');
   }
 }

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { authRateLimit } from '../../core/middleware/rate-limit';
+import { authRateLimit, loginEmailRateLimit } from '../../core/middleware/rate-limit';
 import * as controller from './auth.controller';
 
 const RATE_LIMIT_MAX = 20;
@@ -16,6 +16,7 @@ export function createAuthRouter(options: controller.AuthOptions): Router {
   router.post(
     '/login',
     authRateLimit('login', RATE_LIMIT_MAX),
+    loginEmailRateLimit(),
     controller.login(options),
   );
   router.post(

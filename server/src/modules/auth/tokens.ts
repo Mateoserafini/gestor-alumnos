@@ -59,4 +59,8 @@ export const verifyRefreshToken = (token: string) => verify('refresh', token);
 export const successorIdOf = (tokenHash: string) =>
   createHmac('sha256', secretFor('refresh')).update(`successor:${tokenHash}`).digest('base64url');
 
+/** Clave del contador de fallos de login: sin el secreto no se sabe de qué email es. */
+export const loginAttemptKey = (email: string) =>
+  createHmac('sha256', secretFor('refresh')).update(`login-attempts:${email}`).digest('hex');
+
 export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');

@@ -21,11 +21,23 @@ const SAFE_SQL = [
 ];
 
 /** Solo `endpoint` y el manejador de errores responden: así todo pasa por su esquema. */
-const ONE_WAY_TO_ANSWER = {
-  selector:
-    "CallExpression[callee.property.name=/^(json|jsonp|send|sendStatus|sendFile|download|render|redirect|write|end)$/][callee.object.name!='express']",
+const RESPONDERS = '/^(json|jsonp|send|sendStatus|sendFile|download|render|redirect|write|end)$/';
+const ONE_WAY_TO_ANSWER = [
+  `CallExpression[callee.property.name=${RESPONDERS}][callee.object.name!='express']`,
+  // res['end'](), res[nombre]() y res.status(200)['json']().
+  "MemberExpression[object.name='res'][computed=true]",
+  `CallExpression[callee.computed=true][callee.property.value=${RESPONDERS}]`,
+  // const { end } = res, const { json } = res.status(200) y ({ res: { end } }).
+  "VariableDeclarator[init.name='res'] > ObjectPattern.id",
+  "VariableDeclarator[init.callee.object.name='res'] > ObjectPattern.id",
+  "AssignmentExpression[right.name='res'] > ObjectPattern.left",
+  "Property[key.name='res'] > ObjectPattern.value",
+  // (_req, { end }) => …: el segundo parámetro es `res`.
+  `:function > ObjectPattern.params:nth-child(2) > Property[key.name=${RESPONDERS}]`,
+].map((selector) => ({
+  selector,
   message: 'No respondas a mano: devolvé los datos desde un endpoint().',
-};
+}));
 
 const VALIDATED_INPUT = {
   selector: "MemberExpression[object.name='req'][property.name=/^(body|query|params)$/]",
@@ -74,11 +86,11 @@ export default tseslint.config(
       'server/src/core/http/endpoint.ts',
       'server/src/core/middleware/error-handler.ts',
     ],
-    rules: restrict(...SAFE_SQL, ONE_WAY_TO_ANSWER),
+    rules: restrict(...SAFE_SQL, ...ONE_WAY_TO_ANSWER),
   },
   {
     files: ['server/src/modules/**/*.ts'],
     ignores: SERVER_TESTS,
-    rules: restrict(...SAFE_SQL, ONE_WAY_TO_ANSWER, VALIDATED_INPUT),
+    rules: restrict(...SAFE_SQL, ...ONE_WAY_TO_ANSWER, VALIDATED_INPUT),
   },
 );

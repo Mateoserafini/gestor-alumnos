@@ -145,6 +145,21 @@ describe('query string', () => {
   });
 });
 
+describe('filtro por colegio', () => {
+  it.each(['%E2%80%AE', '%E2%80%8B', '%E2%81%A6', '%09', '%C2%AD'])(
+    'con un carácter invisible (%s) responde 400, como al guardar',
+    async (hidden) => {
+      const res = await call('get', `/courses?school=Cole${hidden}gio`, token);
+      expect(res.status).toBe(400);
+      expect(res.body.error).toEqual({
+        code: 'VALIDATION_ERROR',
+        message: 'El texto tiene caracteres no permitidos.',
+        details: [{ path: ['school'], message: 'El texto tiene caracteres no permitidos.' }],
+      });
+    },
+  );
+});
+
 describe('claves __proto__ y constructor', () => {
   const hostile = '"__proto__":{"admin":true},"constructor":{"prototype":{"admin":true}}';
 

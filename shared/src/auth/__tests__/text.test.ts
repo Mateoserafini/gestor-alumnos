@@ -68,6 +68,14 @@ describe('texto de los nombres', () => {
 });
 
 describe('filtro por colegio', () => {
+  it('rechaza los mismos caracteres que al guardar', () => {
+    const result = listCoursesQuerySchema.safeParse({ school: 'Cole\u202egio' });
+    expect(result.error?.issues[0]).toMatchObject({
+      path: ['school'],
+      message: 'El texto tiene caracteres no permitidos.',
+    });
+  });
+
   it('admite hasta el largo de un colegio', () => {
     expect(listCoursesQuerySchema.safeParse({ school: 'a'.repeat(120) }).success).toBe(true);
     expect(listCoursesQuerySchema.safeParse({ school: 'a'.repeat(121) }).success).toBe(false);

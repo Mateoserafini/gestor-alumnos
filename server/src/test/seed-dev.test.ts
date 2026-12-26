@@ -15,6 +15,8 @@ describe('assertSeedAllowed', () => {
   it('admite la base local de desarrollo, también sin DATABASE_URL', () => {
     expect(() => assertSeedAllowed({ DATABASE_URL: LOCAL })).not.toThrow();
     expect(() => assertSeedAllowed({})).not.toThrow();
+    const long = LOCAL.replace('postgres:', 'postgresql:');
+    expect(() => assertSeedAllowed({ DATABASE_URL: long })).not.toThrow();
   });
 
   it.each([
@@ -24,6 +26,11 @@ describe('assertSeedAllowed', () => {
     { DATABASE_URL: `${LOCAL}?host=db.example.test` },
     { DATABASE_URL: LOCAL, NODE_ENV: 'production' },
     { DATABASE_URL: LOCAL, VERCEL: '1' },
+    { DATABASE_URL: LOCAL, VERCEL_ENV: 'preview' },
+    { DATABASE_URL: LOCAL, VERCEL_ENV: 'development' },
+    { DATABASE_URL: 'https://localhost:5434/gestor_dev' },
+    { DATABASE_URL: 'mysql://gestora:gestora@localhost:5434/gestor_dev' },
+    { DATABASE_URL: `${LOCAL}?` },
   ])('se niega con %o', (env) => {
     expect(() => assertSeedAllowed(env)).toThrow(/datos de prueba/);
   });
