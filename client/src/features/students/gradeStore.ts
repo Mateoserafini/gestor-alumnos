@@ -157,8 +157,12 @@ export function createGradeStore(api: ApiClient, queryClient: QueryClient) {
     // Lo que se carga ahora reemplaza al 1 que esperaba.
     if (release(key)) publish();
     const current = saves.get(key);
-    // Con una entrada, vale la suya: la pantalla puede no haber visto todavía la respuesta.
-    if (current ? current.status !== 'failed' && current.value === value : value === stored) return;
+    // Lo mismo que ya está en camino no sale dos veces.
+    if (current?.status === 'saving' && current.value === value) return;
+    // Vaciar lo que ya se ve vacío no manda nada. Una nota escrita sale siempre, aunque ya se vea:
+    // la pantalla puede estar atrasada. Con una entrada, vale la suya.
+    const empty = current ? current.status !== 'failed' && current.value === null : stored === null;
+    if (value === null && empty) return;
     start({ ...ref, key, value, status: 'saving' });
   }
 

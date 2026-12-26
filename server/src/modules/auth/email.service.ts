@@ -1,14 +1,15 @@
 import { randomBytes } from 'node:crypto';
-import type { PublicUser } from '@gestora/shared/auth';
+import { setTimeout as sleep } from 'node:timers/promises';
+import type { PublicUser, VerifyEmailInput } from '@gestora/shared/auth';
 import { type Executor, getDb } from '../../config/db';
 import { AppError, UnauthorizedError } from '../../core/errors/app-error';
 import { logError } from '../../core/errors/log-error';
 import { clearLoginFailures } from '../../core/middleware/rate-limit';
 import { emailVerificationTokens, passwordResetTokens } from '../../db/schema/index';
 import * as repo from './auth.repository';
-import { claimAccount } from './auth.service';
+import { claimAccount, issueSession, type CredentialsOptions, type Session } from './auth.service';
 import { MailerError, passwordResetEmail, verificationEmail, type Mailer } from './mailer';
-import { hashPassword } from './password';
+import { hashPassword, unmatchableHash, verifyPassword } from './password';
 import { hashToken } from './tokens';
 
 export interface MailOptions {
@@ -32,7 +33,13 @@ const RESET = {
   build: passwordResetEmail,
 };
 
-type Recipient = Pick<PublicUser, 'id' | 'email' | 'name'>;
+/**
+ * Lo que tarda como mínimo "olvidé mi contraseña", exista o no la cuenta. Es más de lo que se le da
+ * al envío (`MAIL_TIMEOUT_MS`), así el tiempo no dice si se mandó un mail.
+ */
+export const FORGOT_RESPONSE_MS = 4000;
+
+type Recipient = Pick<PublicUser, 'id' | 'email'>;
 
 /**
  * Guarda el hash de un token nuevo y manda el link. El token va en el fragmento de la dirección:
@@ -80,10 +87,20 @@ export async function resendVerification(userId: string, options: MailOptions): 
   }
 }
 
-/** Responde igual exista o no la cuenta, haya salido el mail o no. */
-export async function sendPasswordReset(email: string, options: MailOptions): Promise<void> {
-  const user = await repo.findUserByEmail(getDb(), email);
-  if (user) await sendLink(RESET, user, options).catch(logSendFailure);
+/**
+ * Responde igual, y tardando lo mismo, exista o no la cuenta y haya salido el mail o no. El envío se
+ * espera antes de responder: en serverless lo que quede para después puede no correr nunca.
+ */
+export async function sendPasswordReset(
+  email: string,
+  options: MailOptions,
+  durationMs: number,
+): Promise<void> {
+  const send = async () => {
+    const user = await repo.findUserByEmail(getDb(), email);
+    if (user) await sendLink(RESET, user, options).catch(logSendFailure);
+  };
+  await Promise.all([send(), sleep(durationMs)]);
 }
 
 /**
@@ -106,13 +123,30 @@ async function consumeLink(
 const invalidLink = (purpose: string) =>
   new AppError(400, 'INVALID_TOKEN', `El link ${purpose} no es válido o venció. Pedí uno nuevo.`);
 
-export async function verifyEmail(token: string, now: Date): Promise<void> {
-  const done = await getDb().transaction(async (tx) => {
+/**
+ * El link solo no verifica: pide además la contraseña, así quien registra un email ajeno no consigue
+ * que su dueña le verifique la cuenta. Es un reclamo más (`claimAccount`): lo abierto antes se cierra
+ * y quien verificó recibe una sesión nueva.
+ */
+export async function verifyEmail(
+  { token, password }: VerifyEmailInput,
+  { passwordCost, now }: CredentialsOptions,
+): Promise<Session> {
+  const invalid = () => invalidLink('de verificación');
+  const tokenHash = hashToken(token);
+  const found = await repo.findMailTokenAccount(getDb(), emailVerificationTokens, tokenHash, now);
+  if (!found) throw invalid();
+  // Mientras el link siga vivo la contraseña no cambia: quien la cambia (`claimAccount`) lo borra.
+  const hash = found.passwordHash ?? unmatchableHash(passwordCost);
+  if (!(await verifyPassword(password, hash))) {
+    throw new AppError(401, 'INVALID_CREDENTIALS', 'Esa no es la contraseña de esta cuenta.');
+  }
+  const session = await getDb().transaction(async (tx) => {
     const user = await consumeLink(tx, emailVerificationTokens, token, now);
-    if (user) await repo.updateUser(tx, user.id, { emailVerified: true });
-    return Boolean(user);
+    return user && issueSession(tx, await claimAccount(tx, user), now);
   });
-  if (!done) throw invalidLink('de verificación');
+  if (!session) throw invalid();
+  return session;
 }
 
 export async function resetPassword(

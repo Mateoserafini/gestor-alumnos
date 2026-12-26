@@ -68,6 +68,23 @@ test('arma la cuenta con la URL directa y muestra la prueba de que no tocó otra
   assert.doesNotMatch(fake.output(), /s3creto-inventado|ep-falso|clave-demo-inventada/);
 });
 
+test('saca DEMO_PASSWORD del entorno antes de cargar nada o abrir otro proceso', async () => {
+  const fake = fakes();
+  const { env, cli, load } = fake.deps;
+  const inherited = [];
+  fake.deps.load = () => {
+    inherited.push(env.DEMO_PASSWORD);
+    return load();
+  };
+  fake.deps.cli = (...args) => {
+    inherited.push(env.DEMO_PASSWORD);
+    return cli(...args);
+  };
+  assert.equal(await run(['--yes'], fake), 0);
+  assert.deepEqual(inherited, [undefined, undefined]);
+  assert.equal(fake.seeded[0].password, PASSWORD);
+});
+
 test('un fallo de la base no muestra la consulta, sus parámetros ni la URL', async () => {
   const fail = new Error('Failed query: insert into users\nparams: $2b$12$hashinventado', {
     cause: new Error(`sin conexión a ${URL_DIRECTA}`),

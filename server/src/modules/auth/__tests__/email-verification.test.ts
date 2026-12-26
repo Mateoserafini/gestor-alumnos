@@ -3,9 +3,21 @@ import { sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getDb } from '../../../config/db';
-import { resetTables, verifyEmailOf } from '../../../test/helpers';
+import { refreshTokens } from '../../../db/schema/index';
+import { resetTables, verifyEmailOf, waitForBlocked } from '../../../test/helpers';
 import { MailerError } from '../mailer';
-import { ana, getMe, mailbox, post, register, testApp } from './http';
+import {
+  ana,
+  cookieOf,
+  getMe,
+  login,
+  mailbox,
+  PASSWORD,
+  post,
+  refresh,
+  register,
+  testApp,
+} from './http';
 
 const HOUR = 60 * 60 * 1000;
 const INVALID_TOKEN = {
@@ -38,7 +50,15 @@ async function signUp(body: typeof ana = ana) {
   return res.body.data.accessToken as string;
 }
 
-const verify = (token: string) => post(app, 'verify-email', { token });
+const verify = (token: string, password = PASSWORD) =>
+  post(app, 'verify-email', { token, password });
+const WRONG_PASSWORD = {
+  error: {
+    code: 'INVALID_CREDENTIALS',
+    message: 'Esa no es la contraseña de esta cuenta.',
+    details: [],
+  },
+};
 const resend = (accessToken?: string) => {
   const req = post(app, 'resend-verification');
   return accessToken ? req.set('Authorization', `Bearer ${accessToken}`) : req;
@@ -75,38 +95,92 @@ describe('registro y verificación', () => {
     expect(res.text).not.toContain(token);
   });
 
-  it('sin verificar no hay datos; al verificar, el mismo access token ya entra', async () => {
-    const accessToken = await signUp();
-    expect((await courses(accessToken)).status).toBe(403);
-    expect(await verified(accessToken)).toBe(false);
+  it('sin verificar no hay datos; con la contraseña entra con una sesión nueva', async () => {
+    const registered = await register(app);
+    const old = registered.body.data.accessToken;
+    const otherDevice = cookieOf(await login(app));
+    expect((await courses(old)).status).toBe(403);
+    expect(await verified(old)).toBe(false);
 
+    // Desde otro navegador, sin ninguna sesión.
     const res = await verify(mail.tokenFor());
-    expect(res.status).toBe(204);
-    expect(res.text).toBe('');
-    expect(await verified(accessToken)).toBe(true);
-    expect((await courses(accessToken)).status).toBe(200);
+    expect(res.status).toBe(200);
+    expect(res.body.data.user).toMatchObject({ email: ana.email, emailVerified: true });
+    const fresh = res.body.data.accessToken;
+    expect((await courses(fresh)).status).toBe(200);
+    expect((await refresh(app, cookieOf(res))).status).toBe(200);
+
+    // Nada de lo abierto antes sirve: ni renovar ni leer con el access token.
+    for (const cookie of [cookieOf(registered), otherDevice]) {
+      expect((await refresh(app, cookie)).status).toBe(401);
+    }
+    expect((await courses(old)).status).toBe(401);
+    expect((await getMe(app, old)).status).toBe(401);
+    expect((await login(app)).status).toBe(200);
   });
 
   it('el link sirve una sola vez', async () => {
     await signUp();
     const token = mail.tokenFor();
-    expect((await verify(token)).status).toBe(204);
+    expect((await verify(token)).status).toBe(200);
     const again = await verify(token);
     expect(again.status).toBe(400);
     expect(again.body).toEqual(INVALID_TOKEN);
+  });
+
+  it('el link sin la contraseña no verifica ni gasta nada', async () => {
+    const accessToken = await signUp();
+    for (const body of [{}, { password: '' }, { password: 'a'.repeat(73) }]) {
+      const res = await post(app, 'verify-email', { token: mail.tokenFor(), ...body });
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    }
+    expect(await verified(accessToken)).toBe(false);
+    expect((await verify(mail.tokenFor())).status).toBe(200);
+  });
+
+  it('con otra contraseña responde 401, no abre sesión y el link sigue sirviendo', async () => {
+    const accessToken = await signUp();
+    const token = mail.tokenFor();
+    const res = await verify(token, 'no-es-la-clave');
+    expect(res.status).toBe(401);
+    expect(res.body).toEqual(WRONG_PASSWORD);
+    expect(res.headers['set-cookie']).toBeUndefined();
+    expect(await verified(accessToken)).toBe(false);
+    expect((await courses(accessToken)).status).toBe(403);
+    expect((await verify(token)).status).toBe(200);
   });
 
   it('pedidos simultáneos con el mismo link: entra uno solo', async () => {
     await signUp();
     const token = mail.tokenFor();
     const results = await Promise.all(Array.from({ length: 5 }, () => verify(token)));
-    expect(results.map((res) => res.status).sort()).toEqual([204, 400, 400, 400, 400]);
+    expect(results.map((res) => res.status).sort()).toEqual([200, 400, 400, 400, 400]);
+    expect(await getDb().select().from(refreshTokens)).toHaveLength(1);
+  });
+
+  it('una sesión que se abre a la par de la verificación no sobrevive', async () => {
+    const userId = (await register(app)).body.data.user.id;
+    let pending: Promise<{ status: number }> | undefined;
+    // Como un ingreso a medio hacer: la cuenta tomada y su sesión todavía sin confirmar.
+    await getDb().transaction(async (tx) => {
+      await tx.execute(sql`select id from users where id = ${userId} for no key update`);
+      await tx
+        .insert(refreshTokens)
+        .values({ userId, tokenHash: 'a'.repeat(64), expiresAt: new Date(Date.now() + HOUR) });
+      pending = verify(mail.tokenFor()).then((res) => res);
+      await waitForBlocked();
+    });
+    expect((await pending!).status).toBe(200);
+    const sessions = await getDb().select().from(refreshTokens);
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]!.userId).not.toBe(userId);
   });
 
   it('sirve hasta un segundo antes de la hora', async () => {
     await signUp();
     advance(HOUR - 1000);
-    expect((await verify(mail.tokenFor())).status).toBe(204);
+    expect((await verify(mail.tokenFor())).status).toBe(200);
   });
 
   it('a la hora ya venció y la cuenta sigue sin verificar', async () => {
@@ -120,14 +194,14 @@ describe('registro y verificación', () => {
 
   it('cada token verifica solo su cuenta, y uno inventado o de otro uso no sirve', async () => {
     const first = await signUp();
-    const second = await signUp({ ...ana, email: 'berta@example.test' });
+    await signUp({ ...ana, email: 'berta@example.test' });
     await post(app, 'forgot-password', { email: ana.email });
     const resetToken = mail.tokenFor(ana.email);
     for (const token of [resetToken, 'a'.repeat(43), mail.tokenFor('berta@example.test') + 'x']) {
       expect((await verify(token)).body).toEqual(INVALID_TOKEN);
     }
-    expect((await verify(mail.tokenFor('berta@example.test'))).status).toBe(204);
-    expect(await verified(second)).toBe(true);
+    const second = await verify(mail.tokenFor('berta@example.test'));
+    expect(second.body.data.user.email).toBe('berta@example.test');
     expect(await verified(first)).toBe(false);
   });
 
@@ -149,7 +223,7 @@ describe('registro y verificación', () => {
     }
     // Con el mail andando, el reenvío la destraba.
     expect((await resend(res.body.data.accessToken)).status).toBe(204);
-    expect((await verify(mail.tokenFor())).status).toBe(204);
+    expect((await verify(mail.tokenFor())).status).toBe(200);
   });
 });
 
@@ -160,7 +234,7 @@ describe('reenvío', () => {
     expect((await resend(accessToken)).status).toBe(204);
     expect(mail.sent).toHaveLength(2);
     expect((await verify(old)).body).toEqual(INVALID_TOKEN);
-    expect((await verify(mail.tokenFor())).status).toBe(204);
+    expect((await verify(mail.tokenFor())).status).toBe(200);
   });
 
   it('con la cuenta ya verificada no manda nada', async () => {
@@ -226,13 +300,57 @@ describe('mails: entrada hostil', () => {
     expect(rows).toEqual([]);
   });
 
-  it('escapa el nombre en el HTML', async () => {
-    await signUp({ ...ana, name: `<a href="x">O'Brien & "Cía"</a>` });
-    const [message] = mail.sent;
-    expect(message!.html).not.toContain('<a href="x">');
-    expect(message!.html).toContain(
-      '&lt;a href=&quot;x&quot;&gt;O&#39;Brien &amp; &quot;Cía&quot;&lt;/a&gt;',
-    );
+  it('no lleva el nombre que escribió quien se registró', async () => {
+    const name = 'Entrá a http://evil.example.test';
+    await signUp({ ...ana, name });
+    await post(app, 'forgot-password', { email: ana.email });
+    expect(mail.sent).toHaveLength(2);
+    for (const { subject, html, text } of mail.sent) {
+      expect(`${subject}\n${html}\n${text}`).not.toContain('evil');
+    }
+  });
+});
+
+describe('quien registra el email de otra persona', () => {
+  const HIS = 'clave-del-intruso-1';
+
+  /** El intruso se registra con el email de Ana y guarda todo lo que le dieron. */
+  async function intrude() {
+    const res = await register(app, { ...ana, password: HIS });
+    expect(res.status).toBe(201);
+    return { accessToken: res.body.data.accessToken as string, cookie: cookieOf(res) };
+  }
+
+  /** Lo que Ana puede hacer con el link que le llegó, sin saber la contraseña de él. */
+  async function anaOpensTheLink() {
+    const token = mail.tokenFor();
+    expect((await post(app, 'verify-email', { token })).status).toBe(400);
+    expect((await verify(token, PASSWORD)).body).toEqual(WRONG_PASSWORD);
+  }
+
+  async function nothingLeft(his: { accessToken: string; cookie: string }) {
+    expect((await login(app, { email: ana.email, password: HIS })).status).toBe(401);
+    expect((await refresh(app, his.cookie)).status).toBe(401);
+    expect((await courses(his.accessToken)).status).toBe(401);
+  }
+
+  it('no consigue que ella verifique la cuenta al abrir el link', async () => {
+    const his = await intrude();
+    await anaOpensTheLink();
+    expect(await verified(his.accessToken)).toBe(false);
+    expect((await courses(his.accessToken)).status).toBe(403);
+  });
+
+  it('pierde todo cuando ella cambia la contraseña', async () => {
+    const his = await intrude();
+    await anaOpensTheLink();
+    expect((await post(app, 'forgot-password', { email: ana.email })).status).toBe(204);
+    const res = await post(app, 'reset-password', { token: mail.tokenFor(), password: PASSWORD });
+    expect(res.status).toBe(204);
+    await nothingLeft(his);
+    const hers = await login(app);
+    expect(hers.body.data.user.emailVerified).toBe(true);
+    expect((await courses(hers.body.data.accessToken)).status).toBe(200);
   });
 });
 
@@ -240,6 +358,51 @@ describe('límites', () => {
   it('verify-email corta al pedido 21 por IP', async () => {
     for (let i = 0; i < 20; i++) expect((await verify('nada')).status).toBe(400);
     expect((await verify('nada')).status).toBe(429);
+  });
+
+  describe('contraseñas equivocadas con el link', () => {
+    let proxied: ReturnType<typeof testApp>;
+    let ip = 0;
+    beforeEach(() => {
+      vi.stubEnv('VERCEL', '1');
+      proxied = testApp({ mailer: mail.mailer });
+    });
+    afterEach(() => vi.unstubAllEnvs());
+
+    /** Cada intento desde otra IP. */
+    const attempt = (token: string, password: string) =>
+      post(proxied, 'verify-email', { token, password }).set(
+        'X-Forwarded-For',
+        `198.51.100.${++ip}`,
+      );
+    const signIn = (password: string) =>
+      login(proxied, { email: ana.email, password }).set('X-Forwarded-For', `203.0.113.${++ip}`);
+
+    it('cuentan en el mismo tope por email que los ingresos fallidos', async () => {
+      await signUp();
+      const token = mail.tokenFor();
+      for (let i = 0; i < 15; i++) {
+        expect((await signIn('no-es-la-clave')).status).toBe(401);
+        expect((await attempt(token, 'no-es-la-clave')).status).toBe(401);
+      }
+      const limited = await attempt(token, PASSWORD);
+      expect(limited.status).toBe(429);
+      expect(limited.body.error.code).toBe('RATE_LIMITED');
+      expect((await signIn(PASSWORD)).status).toBe(429);
+      // El link no se gastó: con el contador vencido, sirve.
+      await getDb().execute(sql`update rate_limits set reset_at = now() - interval '1 second'`);
+      expect((await attempt(token, PASSWORD)).status).toBe(200);
+    });
+
+    it('verificar bien no cuenta, y un token que no existe no suma a ninguna cuenta', async () => {
+      await signUp();
+      expect((await attempt('nada', 'no-es-la-clave')).status).toBe(400);
+      expect((await attempt(mail.tokenFor(), PASSWORD)).status).toBe(200);
+      const { rows } = await getDb().execute<{ hits: number }>(
+        sql`select hits from rate_limits where key like 'auth:login-email:%'`,
+      );
+      expect(rows.map(({ hits }) => hits)).toEqual([0]);
+    });
   });
 
   it('resend-verification corta al pedido 21 por IP, aunque cambie la cuenta', async () => {

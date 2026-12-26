@@ -41,9 +41,9 @@ export function AppRoutes() {
       <Route element={<GuestOnly />}>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
-        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       </Route>
-      {/* Los links de los mails andan con o sin sesión. */}
+      {/* Los links de los mails, y pedir otra contraseña desde ellos, andan con o sin sesión. */}
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/verify-email" element={<VerifyEmailPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       {/* Las pantallas privadas van acá adentro: ya salen con encabezado y menú. */}

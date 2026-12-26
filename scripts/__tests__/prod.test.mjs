@@ -16,6 +16,22 @@ test('runCli llama a la CLI con la versión fijada y le pasa el valor por stdin'
   }
 });
 
+test('runCli no le pasa DEMO_PASSWORD a la CLI', () => {
+  const npx = fakeNpx({ stdout: 'listo\n' });
+  const previous = process.env.DEMO_PASSWORD;
+  process.env.DEMO_PASSWORD = 'clave-demo-inventada-1';
+  try {
+    runCli('herramienta@1.2.3', ['env', 'ls']);
+    assert.equal(npx.calls()[0].demoPassword, undefined);
+    // El proceso que la llama la conserva.
+    assert.equal(process.env.DEMO_PASSWORD, 'clave-demo-inventada-1');
+  } finally {
+    if (previous === undefined) delete process.env.DEMO_PASSWORD;
+    else process.env.DEMO_PASSWORD = previous;
+    npx.remove();
+  }
+});
+
 test('un fallo de la CLI sale sin URL de conexión', async () => {
   const npx = fakeNpx({ status: 2, stderr: 'no anda postgres://u:clave@host.example/db' });
   const lines = [];

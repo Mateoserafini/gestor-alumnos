@@ -54,7 +54,8 @@ const token = z.string(LINK_INVALID).min(1, LINK_INVALID).max(200, LINK_INVALID)
 
 const GOOGLE_INVALID = 'No se pudo iniciar sesión con Google.';
 
-export const verifyEmailInputSchema = z.object({ token }, INVALID_BODY);
+/** El link solo no alcanza: también la contraseña de la cuenta. */
+export const verifyEmailInputSchema = z.object({ token, password }, INVALID_BODY);
 export const forgotPasswordInputSchema = z.object({ email }, INVALID_BODY);
 export const resetPasswordInputSchema = z.object({ token, password: newPassword }, INVALID_BODY);
 /** `credential` es el ID token que entrega Google Identity Services. */
@@ -82,6 +83,7 @@ export const updateMeInputSchema = z.object(
 export type RegisterInput = z.infer<typeof registerInputSchema>;
 export type LoginInput = z.infer<typeof loginInputSchema>;
 export type UpdateMeInput = z.infer<typeof updateMeInputSchema>;
+export type VerifyEmailInput = z.infer<typeof verifyEmailInputSchema>;
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordInputSchema>;
 export type ResetPasswordInput = z.infer<typeof resetPasswordInputSchema>;
 

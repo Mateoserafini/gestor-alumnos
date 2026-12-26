@@ -6,6 +6,8 @@ const PASSWORD = 'clave-de-prueba-123';
 const heading = (page: Page, name: string) => page.getByRole('heading', { name });
 
 async function logIn(page: Page, email: string, password = PASSWORD) {
+  // La pantalla anterior puede tener su propio campo Email: primero, estar en el ingreso.
+  await expect(heading(page, 'Entrá a tu cuenta')).toBeVisible();
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Contraseña', { exact: true }).fill(password);
   await page.getByLabel('Contraseña', { exact: true }).press('Enter');
@@ -34,9 +36,16 @@ test('registro, verificación, sesión al recargar, salida e ingreso', async ({ 
   await expect(heading(page, 'Revisá tu correo')).toBeVisible();
   const link = await linkFor(email);
   await page.goto(link);
-  await expect(page.getByText('Tu email quedó verificado.')).toBeVisible();
-  // El token sale de la dirección apenas se lee.
+  // Abrir el link no verifica nada: pide la contraseña. El token sale de la dirección al leerlo.
+  await expect(page.getByText(/Para confirmar que sos vos/)).toBeVisible();
   await expect(page).toHaveURL('/verify-email');
+  const password = page.getByLabel('Contraseña', { exact: true });
+  await password.fill('clave-equivocada');
+  await page.getByRole('button', { name: 'Verificar mi email' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Esa no es la contraseña de esta cuenta.');
+  await password.fill(PASSWORD);
+  await page.getByRole('button', { name: 'Verificar mi email' }).click();
+  await expect(page.getByText('Tu email quedó verificado.')).toBeVisible();
   await page.getByRole('link', { name: 'Ir a tus cursos' }).click();
   await expect(heading(page, 'Todavía no tenés cursos')).toBeVisible();
 
@@ -91,7 +100,10 @@ test('recuperar la contraseña: el link cambia la clave y cierra la sesión', as
   await other.getByRole('link', { name: '¿Olvidaste tu contraseña?' }).click();
   await other.getByLabel('Email').fill(email);
   await other.getByRole('button', { name: 'Mandarme el link' }).click();
-  await expect(other.getByText(/Si existe una cuenta con ese email/)).toBeVisible();
+  // La respuesta tarda 4 s a propósito, exista o no la cuenta.
+  await expect(other.getByText(/Si existe una cuenta con ese email/)).toBeVisible({
+    timeout: 10_000,
+  });
 
   const link = await linkFor(email);
   await other.goto(link);

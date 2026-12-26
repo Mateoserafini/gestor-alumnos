@@ -11,6 +11,7 @@ import {
   getMe,
   login,
   mailbox,
+  PASSWORD,
   post,
   refresh,
   register,
@@ -296,16 +297,19 @@ describe('POST /auth/google', () => {
 
 describe('cuentas que ya existen', () => {
   it('a una verificada la enlaza por email y conserva contraseña y sesiones', async () => {
-    const registered = await register(app);
-    await post(app, 'verify-email', { token: mail.tokenFor() });
+    await register(app);
+    const verified = await post(app, 'verify-email', {
+      token: mail.tokenFor(),
+      password: PASSWORD,
+    });
 
     const res = await signInWithGoogle();
     expect(res.status).toBe(200);
-    expect(res.body.data.user.id).toBe(registered.body.data.user.id);
+    expect(res.body.data.user.id).toBe(verified.body.data.user.id);
     expect(res.body.data.user.name).toBe(ana.name);
-    expect((await refresh(app, cookieOf(registered))).status).toBe(200);
+    expect((await refresh(app, cookieOf(verified))).status).toBe(200);
     expect((await login(app)).status).toBe(200);
-    expect((await getMe(app, registered.body.data.accessToken)).status).toBe(200);
+    expect((await getMe(app, verified.body.data.accessToken)).status).toBe(200);
   });
 
   it('quien registró primero el email de otra persona no se queda con nada', async () => {
@@ -314,6 +318,13 @@ describe('cuentas que ya existen', () => {
     const verificationToken = mail.tokenFor();
     await post(app, 'forgot-password', { email: ana.email });
     const resetToken = mail.tokenFor();
+    // La dueña abrió el link de verificación: sin la contraseña de la intrusa no pasa nada.
+    const opened = await post(app, 'verify-email', {
+      token: verificationToken,
+      password: 'la-clave-de-la-duena',
+    });
+    expect(opened.status).toBe(401);
+    expect((await getCourses(stolen)).status).toBe(403);
 
     const owner = await signInWithGoogle();
     expect(owner.status).toBe(200);
@@ -323,7 +334,11 @@ describe('cuentas que ya existen', () => {
     expect((await refresh(app, cookieOf(intruder))).status).toBe(401);
     expect((await getMe(app, stolen)).status).toBe(401);
     expect((await getCourses(stolen)).status).toBe(401);
-    expect((await post(app, 'verify-email', { token: verificationToken })).status).toBe(400);
+    const late = await post(app, 'verify-email', {
+      token: verificationToken,
+      password: PASSWORD,
+    });
+    expect(late.body.error.code).toBe('INVALID_TOKEN');
     const reset = await post(app, 'reset-password', {
       token: resetToken,
       password: 'clave-de-la-intrusa',

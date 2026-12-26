@@ -23,6 +23,9 @@ export async function main(
   argv,
   { cli = runCli, log = console.log, env = process.env, load = loadSeed } = {},
 ) {
+  // Se toma y se saca del entorno antes de cargar nada: ningún proceso hijo (tsx, npx) la hereda.
+  const { DEMO_PASSWORD } = env;
+  delete env.DEMO_PASSWORD;
   const options = parseOptions(argv);
   const { projectId } = options;
   const { DEMO_PROD_EMAIL, assertDemoPassword, seedProductionDemo } = await load();
@@ -36,7 +39,7 @@ export async function main(
     return 1;
   }
 
-  const password = assertDemoPassword(env.DEMO_PASSWORD);
+  const password = assertDemoPassword(DEMO_PASSWORD);
   protect(password);
   const url = neonUrl(cli, projectId);
   log('Cargando los datos (puede tardar unos minutos)...');

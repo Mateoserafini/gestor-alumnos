@@ -9,7 +9,9 @@ export function fakeNpx({ stdout = '', stderr = '', status = 0 } = {}) {
   const script = [
     "const { appendFileSync, readFileSync } = require('node:fs');",
     "const input = readFileSync(0, 'utf8');",
-    `appendFileSync(${JSON.stringify(calls)}, JSON.stringify({ args: process.argv.slice(2), input }) + '\\n');`,
+    // Sin la variable, la clave no aparece en el JSON.
+    'const demoPassword = process.env.DEMO_PASSWORD;',
+    `appendFileSync(${JSON.stringify(calls)}, JSON.stringify({ args: process.argv.slice(2), input, demoPassword }) + '\\n');`,
     `process.stdout.write(${JSON.stringify(stdout)});`,
     `process.stderr.write(${JSON.stringify(stderr)});`,
     `process.exitCode = ${status};`,

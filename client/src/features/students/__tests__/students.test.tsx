@@ -433,6 +433,48 @@ describe('carga de notas con el teclado', () => {
     expect(cell(EXAM)).toHaveValue('');
   });
 
+  it.each([
+    ['un número', 8, '7' as const, '{"score":7}'],
+    ['A', 'absent' as const, 'a' as const, '{"absent":true}'],
+  ])(
+    'con la pantalla atrasada, escribir %s que ya se ve lo vuelve a guardar',
+    async (_case, shown, key, sent) => {
+      const value = shown === 'absent' ? shown : 7;
+      const students = [row(ANA, 'Ana', 'Acosta', { '1/exam': value })];
+      const { user, writes } = setup({ path: studentPath(ANA), students });
+      await findPanel();
+      // En otra pestaña o en el teléfono se cargó otra cosa: esta pantalla no se enteró.
+      students[0]!.cells['1/exam'] = 5;
+      await user.click(cell(EXAM));
+      await user.keyboard(key);
+      await waitFor(() => expect(writes(gradePath(ANA))).toEqual([sent]));
+      await waitFor(() => expect(students[0]!.cells['1/exam']).toBe(value));
+    },
+  );
+
+  it('un 1 escrito sobre un 1 que se ve también se guarda', async () => {
+    const students = [row(ANA, 'Ana', 'Acosta', { '1/exam': 1 })];
+    const { user, writes } = setup({ path: studentPath(ANA), students });
+    await findPanel();
+    students[0]!.cells['1/exam'] = 5;
+    await user.click(cell(EXAM));
+    await user.keyboard('1{Enter}');
+    await waitFor(() => expect(students[0]!.cells['1/exam']).toBe(1));
+    expect(writes(gradePath(ANA))).toEqual(['{"score":1}']);
+  });
+
+  it('repetir la nota mientras se está guardando no la manda dos veces', async () => {
+    const { user, writes, control } = await open();
+    const pending = deferred<Response>();
+    control.intercept = (route) => (route === gradePath(ANA) ? pending.promise : undefined);
+    await user.click(cell(EXAM));
+    await user.keyboard('77');
+    expect(writes(gradePath(ANA))).toEqual(['{"score":7}']);
+    control.intercept = () => undefined;
+    await act(async () => pending.resolve(offline()));
+    expect(writes(gradePath(ANA))).toEqual(['{"score":7}']);
+  });
+
   it('vaciar un casillero vacío no manda nada', async () => {
     const { user, writes } = await open();
     await user.click(cell(EXAM));

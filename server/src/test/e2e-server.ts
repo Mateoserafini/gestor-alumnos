@@ -16,7 +16,12 @@ app.get('/__e2e/link', (req, res) => {
   res.json({ link: links.get(String(req.query.to)) ?? null });
 });
 app.use(
-  createApp({ mailer: async ({ to, link }) => void links.set(to, link), google: null }),
+  createApp({
+    mailer: async ({ to, link }) => void links.set(to, link),
+    google: null,
+    // Varios registros a la vez con el costo real agotan las esperas en una máquina ocupada.
+    passwordCost: 4,
+  }),
 );
 app.listen(PORT, () => {
   console.log(`API de pruebas en http://localhost:${PORT}/api/v1`);

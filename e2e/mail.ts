@@ -19,9 +19,14 @@ export const tokenFor = async (email: string) =>
  * Verifica la cuenta recién creada sin cargar la página del link, que ya se prueba en
  * `auth.spec.ts`: así las pruebas largas no gastan su tiempo en eso.
  */
-export async function verifyFromCheckEmail(page: Page, email: string): Promise<void> {
+export async function verifyFromCheckEmail(
+  page: Page,
+  email: string,
+  password: string,
+): Promise<void> {
   await expect(page.getByRole('heading', { name: 'Revisá tu correo' })).toBeVisible();
-  const data = { token: await tokenFor(email) };
-  expect((await page.request.post('/api/v1/auth/verify-email', { data })).status()).toBe(204);
+  const data = { token: await tokenFor(email), password };
+  // La respuesta deja en el navegador la cookie de la sesión nueva.
+  expect((await page.request.post('/api/v1/auth/verify-email', { data })).status()).toBe(200);
   await page.getByRole('button', { name: 'Ya verifiqué' }).click();
 }

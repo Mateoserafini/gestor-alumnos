@@ -13,6 +13,7 @@ import { accountRateLimit } from './core/middleware/rate-limit';
 import { requireAuth } from './core/middleware/require-auth';
 import { requireVerified } from './core/middleware/require-verified';
 import { createAuthRouter } from './modules/auth/auth.routes';
+import { FORGOT_RESPONSE_MS } from './modules/auth/email.service';
 import { createGoogleVerifier } from './modules/auth/google-verifier';
 import { mailerFor, type Mailer } from './modules/auth/mailer';
 import { PASSWORD_COST } from './modules/auth/password';
@@ -31,6 +32,8 @@ export interface AppDeps {
   mailer?: Mailer | null;
   /** `null`: sin ingreso con Google. Sin él, según GOOGLE_CLIENT_ID. */
   google?: { clientId: string; jwks?: JWTVerifyGetKey } | null;
+  /** Espera mínima de "olvidé mi contraseña"; solo los tests la cambian. */
+  forgotResponseMs?: number;
 }
 
 export function createApp(deps: AppDeps = {}): Express {
@@ -75,6 +78,7 @@ export function createApp(deps: AppDeps = {}): Express {
       now: deps.now ?? (() => new Date()),
       mailer,
       appUrl: env.APP_URL,
+      forgotResponseMs: deps.forgotResponseMs ?? FORGOT_RESPONSE_MS,
       google: google && { clientId: google.clientId, verify: createGoogleVerifier(google) },
     }),
   );

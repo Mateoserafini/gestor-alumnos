@@ -1,6 +1,6 @@
-import { loginInputSchema } from '@gestora/shared/auth';
+import { loginInputSchema, verifyEmailInputSchema } from '@gestora/shared/auth';
 import { sql } from 'drizzle-orm';
-import type { Request } from 'express';
+import type { Request, RequestHandler } from 'express';
 import {
   rateLimit,
   type Options,
@@ -8,7 +8,9 @@ import {
   type Store,
 } from 'express-rate-limit';
 import { getDb } from '../../config/db';
-import { loginAttemptKey } from '../../modules/auth/tokens';
+import { emailVerificationTokens } from '../../db/schema/index';
+import { findMailTokenAccount, findUserById } from '../../modules/auth/auth.repository';
+import { hashToken, loginAttemptKey } from '../../modules/auth/tokens';
 import { AppError } from '../errors/app-error';
 import { getUserId } from './require-auth';
 
@@ -115,13 +117,56 @@ const byEmail: Partial<Options> = {
 export const clearLoginFailures = (email: string) =>
   new PostgresStore(LOGIN_EMAIL_PREFIX).resetKey(loginAttemptKey(email));
 
-/** Cuenta todos los pedidos de ese email, exista o no la cuenta: el 429 no revela nada. */
-export const emailMailRateLimit = (name: string) =>
-  limiter(`auth:mail-${name}`, MAILS_MAX, { windowMs: MAIL_WINDOW_MS, ...byEmail });
+/** `ana+algo@x` llega a la casilla de `ana@x`: para no llenarla, cuentan juntas. */
+const inboxKey = (email: string) => loginAttemptKey(email.replace(/\+[^@]*@/, '@'));
 
-/** Va después de `requireAuth`; una cuenta es un email. */
-export const accountMailRateLimit = () =>
+/** Cuenta todos los pedidos a esa casilla, exista o no la cuenta: el 429 no revela nada. */
+export const emailMailRateLimit = (name: string) =>
+  limiter(`auth:mail-${name}`, MAILS_MAX, {
+    windowMs: MAIL_WINDOW_MS,
+    skip: byEmail.skip,
+    keyGenerator: (req) => inboxKey(loginEmail(req).data!),
+  });
+
+/**
+ * Para los pedidos que no traen el email: deja en `res.locals.email` el de la cuenta a la que
+ * apuntan. Sin cuenta detrás no hay nada que contar.
+ */
+const withEmail =
+  (find: (req: Request) => Promise<string | undefined>): RequestHandler =>
+  async (req, res, next) => {
+    res.locals.email = await find(req);
+    next();
+  };
+
+const byAccountEmail = (key: (email: string) => string): Partial<Options> => ({
+  skip: (_req, res) => !res.locals.email,
+  keyGenerator: (_req, res) => key(res.locals.email as string),
+});
+
+/** Va después de `requireAuth`. */
+export const accountMailRateLimit = () => [
+  withEmail(async (req) => (await findUserById(getDb(), getUserId(req)))?.email),
   limiter('auth:mail-resend', MAILS_MAX, {
     windowMs: MAIL_WINDOW_MS,
-    keyGenerator: (req) => getUserId(req),
-  });
+    ...byAccountEmail(inboxKey),
+  }),
+];
+
+/**
+ * La contraseña que se prueba con un link de verificación cuenta en el mismo tope que los ingresos
+ * fallidos de ese email: no es otra forma de adivinarla.
+ */
+export const linkPasswordRateLimit = (now: () => Date) => [
+  withEmail(async (req) => {
+    const input = verifyEmailInputSchema.safeParse(req.body);
+    if (!input.success) return undefined;
+    const tokenHash = hashToken(input.data.token);
+    const account = await findMailTokenAccount(getDb(), emailVerificationTokens, tokenHash, now());
+    return account?.email;
+  }),
+  limiter(LOGIN_EMAIL_PREFIX, LOGIN_FAILURES_MAX, {
+    skipSuccessfulRequests: true,
+    ...byAccountEmail(loginAttemptKey),
+  }),
+];

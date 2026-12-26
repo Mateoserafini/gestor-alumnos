@@ -26,7 +26,9 @@ export function scrub(text) {
  */
 export function runCli(tool, args, { input, cwd } = {}) {
   const npxArgs = ['-y', tool, ...args];
-  const options = { encoding: 'utf8', input: input ?? '', cwd, timeout: CLI_TIMEOUT_MS };
+  // La contraseña de la cuenta demo no es de ninguna CLI: no la heredan.
+  const { DEMO_PASSWORD: _demoPassword, ...env } = process.env;
+  const options = { encoding: 'utf8', input: input ?? '', cwd, env, timeout: CLI_TIMEOUT_MS };
   const result =
     process.platform === 'win32'
       ? spawnSync(['npx', ...npxArgs].join(' '), { ...options, shell: true })

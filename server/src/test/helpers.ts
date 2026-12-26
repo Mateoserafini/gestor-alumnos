@@ -1,5 +1,6 @@
 import type { PublicUser } from '@gestora/shared/auth';
 import { sql } from 'drizzle-orm';
+import { expect, vi } from 'vitest';
 import { getDb } from '../config/db';
 import { grades, students } from '../db/schema/index';
 import { updateUser } from '../modules/auth/auth.repository';
@@ -8,6 +9,16 @@ import { registerUser } from '../modules/auth/auth.service';
 /** Vacía las cuentas (y en cascada todo lo que cuelga de ellas) y los contadores de rate limit. */
 export async function resetTables(): Promise<void> {
   await getDb().execute(sql`truncate table users, rate_limits cascade`);
+}
+
+/** Espera a que algún pedido quede frenado por un candado de la base. */
+export async function waitForBlocked(): Promise<void> {
+  await vi.waitFor(async () => {
+    const { rows } = await getDb().execute(
+      sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+    );
+    expect(rows.length).toBeGreaterThan(0);
+  });
 }
 
 /** Alumno inventado, directo en la base. */

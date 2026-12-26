@@ -1,79 +1,85 @@
-import { useEffect, useRef, useState } from 'react';
+import { verifyEmailInputSchema } from '@gestora/shared/auth';
+import { useState } from 'react';
 import { Link } from 'react-router';
-import { z } from 'zod';
 import { ApiRequestError } from '../../core/api/client';
-import { errorMessage } from '../../core/api/errorMessage';
+import { Button } from '../../core/components/Button';
 import { Notice } from '../../core/components/Notice';
+import { PasswordField } from '../../core/components/PasswordField';
 import { useTitle } from '../../core/navigation/useTitle';
 import { AuthLayout, LINK_CLASS } from './AuthLayout';
 import { useAuth } from './AuthProvider';
+import { useAuthForm } from './useAuthForm';
 import { useLinkToken } from './useLinkToken';
 
-type Result =
-  | { status: 'pending' }
-  | { status: 'done' }
-  | { status: 'failed'; message: string; invalid: boolean };
+const formSchema = verifyEmailInputSchema.pick({ password: true });
 
-const BAD_LINK: Result = {
-  status: 'failed',
-  message: 'El link de verificación no es válido o venció. Pedí uno nuevo.',
-  invalid: true,
-};
+const BAD_LINK = 'El link de verificación no es válido o venció. Pedí uno nuevo.';
 
-/** A donde lleva el link del mail: anda con o sin sesión. */
+/**
+ * A donde lleva el link del mail: anda con o sin sesión. Al abrirlo no manda nada: verificar pide la
+ * contraseña de la cuenta.
+ */
 export function VerifyEmailPage() {
   useTitle('Verificá tu email');
   const { client, state } = useAuth();
   const token = useLinkToken();
-  const [result, setResult] = useState<Result>(token ? { status: 'pending' } : BAD_LINK);
-  // El token sirve una vez: se manda una sola aunque el efecto se repita.
-  const sent = useRef(false);
-  const reread = useRef(false);
-
-  useEffect(() => {
-    if (!token || sent.current) return;
-    sent.current = true;
-    client
-      .request('/auth/verify-email', z.undefined(), { method: 'POST', body: { token } })
-      .then(
-        () => setResult({ status: 'done' }),
-        (error: unknown) =>
-          setResult({
-            status: 'failed',
-            message: errorMessage(error),
-            invalid: error instanceof ApiRequestError && error.code === 'INVALID_TOKEN',
-          }),
-      );
-  }, [client, token]);
+  const [done, setDone] = useState(false);
+  const [badLink, setBadLink] = useState(token ? undefined : BAD_LINK);
+  const { errors, formError, pending, formProps } = useAuthForm(
+    formSchema,
+    async ({ password }) => {
+      try {
+        await client.signIn('/auth/verify-email', { token, password });
+        setDone(true);
+      } catch (error) {
+        if (!(error instanceof ApiRequestError) || error.code !== 'INVALID_TOKEN') throw error;
+        setBadLink(error.message);
+      }
+    },
+  );
 
   const user = state.status === 'authenticated' ? state.user : null;
-  // Con la sesión abierta se relee la cuenta, que todavía figura sin verificar.
-  const stale = result.status === 'done' && user?.emailVerified === false;
-  useEffect(() => {
-    if (!stale || reread.current) return;
-    reread.current = true;
-    client.refresh().catch(() => {});
-  }, [client, stale]);
-
-  // Abrir dos veces el link no es un error si la cuenta ya quedó verificada.
-  const already = result.status === 'failed' && result.invalid && user?.emailVerified;
+  // Abrir dos veces el link no es un error si la cuenta de esta sesión ya quedó verificada.
+  const already = !done && token && badLink && user?.emailVerified;
+  const asking = !done && !badLink;
 
   return (
     <AuthLayout>
       <h2 className="mb-4 text-xl font-bold">Verificá tu email</h2>
-      {result.status === 'pending' && <p role="status">Verificando…</p>}
-      {result.status === 'done' && <Notice tone="success">Tu email quedó verificado.</Notice>}
-      {result.status === 'failed' &&
-        (already ? (
-          <Notice tone="success">Tu email ya está verificado.</Notice>
-        ) : (
-          <Notice tone="error">{result.message}</Notice>
-        ))}
-      {result.status !== 'pending' && state.status !== 'loading' && (
+      {done && <Notice tone="success">Tu email quedó verificado.</Notice>}
+      {already && <Notice tone="success">Tu email ya está verificado.</Notice>}
+      {!done && !already && badLink && <Notice tone="error">{badLink}</Notice>}
+      {asking && (
+        <>
+          <p className="mb-4 text-ink-2">
+            Para confirmar que sos vos, escribí la contraseña que elegiste al crear la cuenta.
+          </p>
+          <form className="flex flex-col gap-4" {...formProps}>
+            <PasswordField
+              id="password"
+              name="password"
+              label="Contraseña"
+              autoComplete="current-password"
+              error={errors.password}
+            />
+            {formError && <Notice tone="error">{formError}</Notice>}
+            <Button type="submit" loading={pending} className="mt-2">
+              Verificar mi email
+            </Button>
+          </form>
+          <Link to="/forgot-password" className={`${LINK_CLASS} mt-3 text-sm`}>
+            No creé esta cuenta u olvidé la contraseña
+          </Link>
+          <p className="text-sm text-muted">
+            Si no creaste la cuenta, sin su contraseña no se activa: podés cerrar esta página.
+          </p>
+        </>
+      )}
+      {!asking && state.status !== 'loading' && (
         <Link to={user ? '/' : '/login'} className={`${LINK_CLASS} mt-3`}>
           {!user
             ? 'Entrá a tu cuenta'
-            : result.status === 'failed' && !user.emailVerified
+            : !done && !user.emailVerified
               ? 'Pedir un link nuevo'
               : 'Ir a tus cursos'}
         </Link>

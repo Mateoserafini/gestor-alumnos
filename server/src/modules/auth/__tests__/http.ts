@@ -10,7 +10,14 @@ export const ana = { name: 'Ana Inventada', email: 'ana@example.test', password:
 
 /** Costo bajo de bcrypt: solo para que los tests sean rápidos. Los mails no salen a ningún lado. */
 export const testApp = (deps: AppDeps = {}) =>
-  createApp({ passwordCost: 4, mailer: async () => {}, google: null, ...deps });
+  createApp({
+    passwordCost: 4,
+    mailer: async () => {},
+    google: null,
+    // Sin la espera fija de "olvidé mi contraseña": su prueba la pone.
+    forgotResponseMs: 0,
+    ...deps,
+  });
 
 /** Mailer de prueba: guarda lo que se mandaría. */
 export function mailbox() {

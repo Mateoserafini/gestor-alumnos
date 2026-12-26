@@ -100,42 +100,101 @@ describe('cuenta sin verificar', () => {
 });
 
 describe('/verify-email', () => {
-  it('manda el token una sola vez y lo saca de la dirección', async () => {
-    const { calls } = setup('/verify-email#token=abc_123', { '/auth/verify-email': noContent });
-    await screen.findByText('Tu email quedó verificado.');
+  const NO_ACCOUNT = 'No creé esta cuenta u olvidé la contraseña';
+  const password = () => screen.getByLabelText('Contraseña');
+  const submit = () => screen.getByRole('button', { name: 'Verificar mi email' });
+  const invalid = () =>
+    failure(400, 'INVALID_TOKEN', 'El link de verificación no es válido o venció.');
+
+  it('al abrir el link no manda nada, solo pide la contraseña', async () => {
+    const { calls, fetch } = setup('/verify-email#token=abc_123', {
+      '/auth/verify-email': () => session(),
+    });
+    await screen.findByText(/Para confirmar que sos vos/);
+    await act(async () => {});
     expect(location()).toBe('/verify-email');
+    expect(password()).toHaveAttribute('autocomplete', 'current-password');
+    expect(screen.getByText(/Si no creaste la cuenta/)).toBeInTheDocument();
+    expect(calls('/auth/verify-email')).toHaveLength(0);
+    // Ni un solo pedido que cambie algo: un antivirus que abre el link no hace nada.
+    const writes = fetch.mock.calls.filter(([, init]) => init?.method && init.method !== 'GET');
+    expect(writes.map(([url]) => url)).toEqual(
+      writes.map(() => '/api/v1/auth/refresh'),
+    );
+  });
+
+  it('con la contraseña verifica, abre la sesión y deja ir a los cursos', async () => {
+    const { user, calls } = setup('/verify-email#token=abc_123', {
+      '/auth/verify-email': () => session(),
+    });
+    await user.type(await screen.findByLabelText('Contraseña'), 'secreta-123{Enter}');
+    await screen.findByText('Tu email quedó verificado.');
     expect(calls('/auth/verify-email')).toHaveLength(1);
-    expect(bodyOf(calls('/auth/verify-email')[0])).toEqual({ token: 'abc_123' });
-    expect(await screen.findByRole('link', { name: 'Entrá a tu cuenta' })).toHaveAttribute(
+    expect(bodyOf(calls('/auth/verify-email')[0])).toEqual({
+      token: 'abc_123',
+      password: 'secreta-123',
+    });
+    await user.click(screen.getByRole('link', { name: 'Ir a tus cursos' }));
+    await title('Tus cursos');
+  });
+
+  it('con otra contraseña lo dice y se puede volver a probar', async () => {
+    const { user, handlers } = setup('/verify-email#token=abc', {
+      '/auth/verify-email': () =>
+        failure(401, 'INVALID_CREDENTIALS', 'Esa no es la contraseña de esta cuenta.'),
+    });
+    await user.type(await screen.findByLabelText('Contraseña'), 'otra-clave{Enter}');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Esa no es la contraseña de esta cuenta.',
+    );
+    handlers['/auth/verify-email'] = () => session();
+    await user.clear(password());
+    await user.type(password(), 'secreta-123{Enter}');
+    await screen.findByText('Tu email quedó verificado.');
+  });
+
+  it('sin contraseña no llama a la API', async () => {
+    const { user, calls } = setup('/verify-email#token=abc');
+    await screen.findByLabelText('Contraseña');
+    await user.click(submit());
+    expect(password()).toHaveAccessibleDescription('Ingresá tu contraseña.');
+    expect(calls('/auth/verify-email')).toHaveLength(0);
+  });
+
+  it.each([
+    ['sin sesión', {}],
+    ['con la sesión sin verificar', { '/auth/refresh': () => session(UNVERIFIED) }],
+  ])('%s, quien no creó la cuenta va a cambiar la contraseña', async (_case, routes) => {
+    const { user } = setup('/verify-email#token=abc', routes);
+    await user.click(await screen.findByRole('link', { name: NO_ACCOUNT }));
+    await title('Recuperá tu contraseña');
+    expect(screen.getByLabelText('Email')).toBeInTheDocument();
+  });
+
+  it('un link vencido lo dice', async () => {
+    const { user } = setup('/verify-email#token=viejo', { '/auth/verify-email': invalid });
+    await user.type(await screen.findByLabelText('Contraseña'), 'secreta-123{Enter}');
+    expect(await screen.findByRole('alert')).toHaveTextContent('no es válido o venció');
+    expect(screen.queryByLabelText('Contraseña')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Entrá a tu cuenta' })).toHaveAttribute(
       'href',
       '/login',
     );
   });
 
-  it('con la sesión abierta, la actualiza y deja ir a los cursos', async () => {
-    let verified = false;
-    const { user } = setup('/verify-email#token=abc', {
-      '/auth/refresh': () => session({ emailVerified: verified }),
-      '/auth/verify-email': () => {
-        verified = true;
-        return noContent();
-      },
+  it('un link ya usado, con la cuenta verificada en esta sesión, no es un error', async () => {
+    const { user } = setup('/verify-email#token=usado', {
+      '/auth/refresh': () => session(),
+      '/auth/verify-email': invalid,
     });
-    await user.click(await screen.findByRole('link', { name: 'Ir a tus cursos' }));
-    await title('Tus cursos');
+    await user.type(await screen.findByLabelText('Contraseña'), 'secreta-123{Enter}');
+    await screen.findByText('Tu email ya está verificado.');
   });
 
-  it('un link vencido lo dice', async () => {
-    setup('/verify-email#token=viejo', {
-      '/auth/verify-email': () =>
-        failure(400, 'INVALID_TOKEN', 'El link de verificación no es válido o venció.'),
-    });
-    expect(await screen.findByRole('alert')).toHaveTextContent('no es válido o venció');
-  });
-
-  it('sin token no llama a la API', async () => {
+  it('sin token no muestra el formulario', async () => {
     const { calls } = setup('/verify-email');
     expect(await screen.findByRole('alert')).toHaveTextContent('no es válido o venció');
+    expect(screen.queryByLabelText('Contraseña')).not.toBeInTheDocument();
     expect(calls('/auth/verify-email')).toHaveLength(0);
   });
 });

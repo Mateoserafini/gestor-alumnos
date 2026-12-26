@@ -41,6 +41,18 @@ describe('entradas de mails y Google', () => {
     );
   });
 
+  it('verificar pide el link y la contraseña de la cuenta', () => {
+    const input = { token: 'algo', password: 'corta' };
+    // La contraseña se compara, no se elige: no lleva el mínimo del registro.
+    expect(verifyEmailInputSchema.parse(input)).toEqual(input);
+    expect(messageOf(verifyEmailInputSchema.safeParse({ token: 'algo' }))).toBe(
+      'Ingresá tu contraseña.',
+    );
+    expect(verifyEmailInputSchema.safeParse({ ...input, password: 'ñ'.repeat(37) }).success).toBe(
+      false,
+    );
+  });
+
   it('la credencial de Google tiene tope', () => {
     expect(googleSignInInputSchema.safeParse({ credential: 'a.b.c' }).success).toBe(true);
     expect(googleSignInInputSchema.safeParse({ credential: 'a'.repeat(4097) }).success).toBe(false);

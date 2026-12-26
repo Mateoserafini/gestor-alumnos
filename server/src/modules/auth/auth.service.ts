@@ -38,7 +38,7 @@ export function toPublicUser(user: repo.UserRow): PublicUser {
 }
 
 /** `rotation` solo al rotar: el sucesor es fijo y sigue en la familia. */
-async function issueSession(
+export async function issueSession(
   db: Executor,
   user: repo.UserRow,
   now: Date,
@@ -101,14 +101,15 @@ const invalidCredentials = () =>
   new AppError(401, 'INVALID_CREDENTIALS', 'Email o contraseña incorrectos.');
 
 /**
- * Quien prueba que el email es suyo (link de recuperación o Google) se queda con la cuenta: se
- * cierran las sesiones y los links anteriores. Si nunca se había verificado, pudo crearla otra
- * persona: además cambia de id, así tampoco sirve un access token ya emitido (los cursos la siguen).
+ * Quien prueba que el email es suyo (link de recuperación, Google, o link de verificación más la
+ * contraseña) se queda con la cuenta: se cierran las sesiones y los links anteriores. Si nunca se
+ * había verificado, pudo crearla otra persona: además cambia de id, así tampoco sirve un access
+ * token ya emitido (los cursos la siguen).
  */
 export async function claimAccount(
   db: Executor,
   user: repo.UserRow,
-  values: { passwordHash: string | null; googleId?: string; name?: string },
+  values: { passwordHash?: string | null; googleId?: string; name?: string } = {},
 ): Promise<repo.UserRow> {
   await repo.deleteSessionsAndMailTokens(db, user.id);
   const claimed = await repo.updateUser(db, user.id, {

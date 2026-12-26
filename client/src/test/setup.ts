@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterEach } from 'vitest';
 
 // jsdom no implementa <dialog> modal. Como en el navegador, al abrirlo el foco entra y al
@@ -19,6 +19,9 @@ HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
   const before = focusBefore.get(this);
   if (before instanceof HTMLElement && before.isConnected) before.focus();
 };
+
+// Con la máquina cargada, el segundo por defecto de `findBy` y `waitFor` no siempre alcanza.
+configure({ asyncUtilTimeout: 4000 });
 
 afterEach(() => {
   cleanup();

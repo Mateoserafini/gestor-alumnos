@@ -5,6 +5,7 @@ import {
   type LoginInput,
   type PublicUser,
   type RegisterInput,
+  type VerifyEmailInput,
 } from '@gestora/shared/auth';
 import { z, type ZodType } from 'zod';
 
@@ -168,8 +169,8 @@ export function createApiClient(fetchFn: typeof fetch = (...args) => fetch(...ar
     refresh,
     endSession,
     async signIn(
-      path: '/auth/login' | '/auth/register' | '/auth/google',
-      input: LoginInput | RegisterInput | { credential: string },
+      path: '/auth/login' | '/auth/register' | '/auth/google' | '/auth/verify-email',
+      input: LoginInput | RegisterInput | VerifyEmailInput | { credential: string },
     ): Promise<void> {
       const response = await send(path, authResponseSchema, { method: 'POST', body: input });
       refreshing = null;

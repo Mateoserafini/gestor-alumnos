@@ -49,6 +49,8 @@ export interface AuthOptions {
   mailer: Mailer | null;
   /** Origen del client, sin barra final. */
   appUrl: string;
+  /** Lo que tarda como mínimo "olvidé mi contraseña". */
+  forgotResponseMs: number;
   google: { clientId: string; verify: GoogleVerifier } | null;
 }
 
@@ -121,10 +123,9 @@ export const google = ({ google: options, now }: AuthOptions) =>
     },
   );
 
-export const verify = ({ now }: AuthOptions) =>
-  endpoint(
-    { body: verifyEmailInputSchema, response: z.void(), status: () => 204 },
-    ({ body }) => verifyEmail(body.token, now()),
+export const verify = ({ passwordCost, now }: AuthOptions) =>
+  endpoint({ body: verifyEmailInputSchema, response: authResponseSchema }, async ({ body, res }) =>
+    startSession(res, await verifyEmail(body, { passwordCost, now: now() })),
   );
 
 export const resend = (options: AuthOptions) =>
@@ -136,7 +137,8 @@ export const resend = (options: AuthOptions) =>
 export const forgot = (options: AuthOptions) =>
   endpoint(
     { body: forgotPasswordInputSchema, response: z.void(), status: () => 204 },
-    ({ body }) => sendPasswordReset(body.email, mailOf(options, NO_RESET)),
+    ({ body }) =>
+      sendPasswordReset(body.email, mailOf(options, NO_RESET), options.forgotResponseMs),
   );
 
 export const reset = (options: AuthOptions) =>

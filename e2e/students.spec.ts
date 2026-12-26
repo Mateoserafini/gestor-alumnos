@@ -10,7 +10,7 @@ async function register(page: Page, email: string) {
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Contraseña', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Crear cuenta' }).click();
-  await verifyFromCheckEmail(page, email);
+  await verifyFromCheckEmail(page, email, PASSWORD);
   await expect(page.getByRole('heading', { name: 'Todavía no tenés cursos' })).toBeVisible();
 }
 
@@ -21,6 +21,7 @@ async function createCourse(page: Page) {
   await form.getByLabel('Materia').fill('Matemática');
   await form.getByLabel('Año y división').fill('3° B');
   await form.getByLabel('Año y división').press('Enter');
+  await expect(form).toBeHidden();
   await page.getByRole('link', { name: /3° B/ }).click();
   await expect(page.getByRole('heading', { name: 'Todavía no hay alumnos' })).toBeVisible();
 }
@@ -66,6 +67,8 @@ test('cargar alumnos y notas, corregir un fallo, archivar y restaurar', async ({
   page,
   browser,
 }, testInfo) => {
+  // Recorre toda la pantalla y tarda casi los 30 s de siempre con la suite entera en paralelo.
+  test.setTimeout(60_000);
   const run = `${testInfo.project.name}-${Date.now()}`;
   await register(page, `alumnos-${run}@example.com`);
   await createCourse(page);
@@ -294,12 +297,14 @@ test('una evaluación para 28 alumnos tecleada sin esperar queda tal cual', asyn
       password: PASSWORD,
     },
   });
-  const token: string = (await registered.json()).data.accessToken;
+  expect(registered.status()).toBe(201);
+  // Verificar cierra la sesión del registro y abre otra: se sigue con la nueva.
   const verified = await page.request.post('/api/v1/auth/verify-email', {
     headers,
-    data: { token: await tokenFor(email) },
+    data: { token: await tokenFor(email), password: PASSWORD },
   });
   expect(verified.ok()).toBe(true);
+  const token: string = (await verified.json()).data.accessToken;
   const api = async (path: string, data?: object) => {
     const response = await page.request.fetch(`/api/v1${path}`, {
       method: data ? 'POST' : 'GET',

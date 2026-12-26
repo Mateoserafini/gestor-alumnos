@@ -23,8 +23,11 @@ export class MailerError extends Error {
 
 const APP_NAME = 'Gestora de Alumnos';
 const RESEND_URL = 'https://api.resend.com/emails';
-/** El pedido espera al envío: en serverless no queda nada corriendo después de responder. */
-const TIMEOUT_MS = 5000;
+/**
+ * El pedido espera al envío: en serverless no queda nada corriendo después de responder. Tiene que
+ * ser menos que `FORGOT_RESPONSE_MS`.
+ */
+export const MAIL_TIMEOUT_MS = 3000;
 
 const resendResponseSchema = z.object({ id: z.string().min(1) });
 
@@ -33,7 +36,7 @@ export function createResendMailer({
   apiKey,
   from,
   fetch: request = fetch,
-  timeoutMs = TIMEOUT_MS,
+  timeoutMs = MAIL_TIMEOUT_MS,
 }: {
   apiKey: string;
   from: string;
@@ -92,8 +95,12 @@ interface LinkEmail {
   outro: string[];
 }
 
+/**
+ * Sin el nombre: es texto libre de quien se registró, quizá con el email de otra persona, y le
+ * llegaría a ella con nuestra firma.
+ */
 function linkEmail(
-  { email, name }: { email: string; name: string },
+  email: string,
   link: string,
   { subject, intro, action, outro }: LinkEmail,
 ): MailMessage {
@@ -101,9 +108,9 @@ function linkEmail(
     to: email,
     subject,
     link,
-    text: [`Hola ${name}:`, '', intro, link, '', ...outro].join('\n'),
+    text: ['Hola:', '', intro, link, '', ...outro].join('\n'),
     html: [
-      `<p>Hola ${escapeHtml(name)}:</p>`,
+      '<p>Hola:</p>',
       `<p>${intro}</p>`,
       `<p><a href="${escapeHtml(link)}">${action}</a></p>`,
       `<p>Si el link no funciona, copiá esta dirección en el navegador:<br>${escapeHtml(link)}</p>`,
@@ -112,19 +119,19 @@ function linkEmail(
   };
 }
 
-export const verificationEmail = (user: { email: string; name: string }, link: string) =>
-  linkEmail(user, link, {
+export const verificationEmail = ({ email }: { email: string }, link: string) =>
+  linkEmail(email, link, {
     subject: `Verificá tu email en ${APP_NAME}`,
-    intro: `Para empezar a usar ${APP_NAME}, verificá tu email abriendo este link:`,
+    intro: `Para empezar a usar ${APP_NAME}, abrí este link y escribí la contraseña que elegiste al crear la cuenta:`,
     action: 'Verificar mi email',
     outro: [
       'El link vence en 1 hora y sirve una sola vez. Si venció, pedí otro desde la app.',
-      'Si no creaste una cuenta, ignorá este mail.',
+      'Si no creaste la cuenta, no hace falta que hagas nada: sin la contraseña no se activa. Si querés usar este email, en la página del link elegí «No creé esta cuenta u olvidé la contraseña».',
     ],
   });
 
-export const passwordResetEmail = (user: { email: string; name: string }, link: string) =>
-  linkEmail(user, link, {
+export const passwordResetEmail = ({ email }: { email: string }, link: string) =>
+  linkEmail(email, link, {
     subject: `Cambiá tu contraseña de ${APP_NAME}`,
     intro: `Para elegir una contraseña nueva en ${APP_NAME}, abrí este link:`,
     action: 'Cambiar mi contraseña',

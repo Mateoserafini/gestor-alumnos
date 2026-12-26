@@ -3,6 +3,7 @@ import {
   accountMailRateLimit,
   authRateLimit,
   emailMailRateLimit,
+  linkPasswordRateLimit,
   loginEmailRateLimit,
 } from '../../core/middleware/rate-limit';
 import { requireAuth } from '../../core/middleware/require-auth';
@@ -25,6 +26,7 @@ export function createAuthRouter(options: controller.AuthOptions): Router {
   router.post(
     '/verify-email',
     authRateLimit('verify-email', RATE_LIMIT_MAX),
+    linkPasswordRateLimit(options.now),
     controller.verify(options),
   );
   router.post(

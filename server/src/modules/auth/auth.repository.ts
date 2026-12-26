@@ -7,7 +7,7 @@ import {
   users,
 } from '../../db/schema/index';
 
-/** Todo menos el hash de la contraseña: solo el login lo necesita. */
+/** Todo menos el hash de la contraseña: solo lo necesitan el login y la verificación. */
 const { passwordHash: _passwordHash, ...accountColumns } = getTableColumns(users);
 
 export type UserRow = Omit<typeof users.$inferSelect, 'passwordHash'>;
@@ -154,6 +154,21 @@ export async function findMailTokenOwner(
     .from(table)
     .where(alive(table, tokenHash, now));
   return row?.userId;
+}
+
+/** La cuenta de un link vigente, con lo que hace falta para pedirle la contraseña. */
+export async function findMailTokenAccount(
+  db: Executor,
+  table: MailTokenTable,
+  tokenHash: string,
+  now: Date,
+) {
+  const [row] = await db
+    .select({ email: users.email, passwordHash: users.passwordHash })
+    .from(table)
+    .innerJoin(users, eq(users.id, table.userId))
+    .where(alive(table, tokenHash, now));
+  return row;
 }
 
 /** Borra y dice si estaba: de dos pedidos a la vez, lo consume uno solo. */

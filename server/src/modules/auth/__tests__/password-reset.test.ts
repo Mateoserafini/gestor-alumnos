@@ -4,8 +4,9 @@ import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getDb } from '../../../config/db';
 import { refreshTokens, users } from '../../../db/schema/index';
-import { resetTables, verifyEmailOf } from '../../../test/helpers';
-import { MailerError } from '../mailer';
+import { resetTables, verifyEmailOf, waitForBlocked } from '../../../test/helpers';
+import { FORGOT_RESPONSE_MS } from '../email.service';
+import { MAIL_TIMEOUT_MS, MailerError } from '../mailer';
 import { ana, cookieOf, getMe, login, mailbox, post, refresh, register, testApp } from './http';
 
 const HALF_HOUR = 30 * 60 * 1000;
@@ -275,7 +276,11 @@ describe('cambiar la contraseña', () => {
     expect(
       (await request(app).get('/api/v1/courses').set('Authorization', `Bearer ${stolen}`)).status,
     ).toBe(401);
-    expect((await post(app, 'verify-email', { token: verificationToken })).status).toBe(400);
+    const late = await post(app, 'verify-email', {
+      token: verificationToken,
+      password: ana.password,
+    });
+    expect(late.body.error.code).toBe('INVALID_TOKEN');
     expect((await signIn(ana.password)).status).toBe(401);
     const owner = await signIn(NEW_PASSWORD);
     expect(owner.body.data.user.emailVerified).toBe(true);
@@ -284,6 +289,61 @@ describe('cambiar la contraseña', () => {
   it('corta al pedido 21 por IP', async () => {
     for (let i = 0; i < 20; i++) expect((await reset('nada')).status).toBe(400);
     expect((await reset('nada')).status).toBe(429);
+  });
+});
+
+describe('lo que tarda pedir el link', () => {
+  const FLOOR = 400;
+  const took = async (target: ReturnType<typeof testApp>, email: string) => {
+    const started = performance.now();
+    expect((await forgot(email, target)).status).toBe(204);
+    return performance.now() - started;
+  };
+
+  it('es lo mismo exista o no la cuenta, aunque el mail sea lento', async () => {
+    await teacher();
+    let delivered = 0;
+    const slow = testApp({
+      forgotResponseMs: FLOOR,
+      mailer: async () => {
+        await new Promise((done) => setTimeout(done, 250));
+        delivered += 1;
+      },
+    });
+    const known = await took(slow, ana.email);
+    // El mail salió antes de responder: en serverless, después puede no correr nada.
+    expect(delivered).toBe(1);
+    const unknown = await took(slow, 'nadie@example.test');
+    for (const elapsed of [known, unknown]) expect(elapsed).toBeGreaterThanOrEqual(FLOOR - 5);
+    expect(Math.abs(known - unknown)).toBeLessThan(150);
+  });
+
+  it('sin configurar nada espera más que lo que se le da al envío', { timeout: 15_000 }, async () => {
+    expect(FORGOT_RESPONSE_MS).toBeGreaterThan(MAIL_TIMEOUT_MS);
+    const real = testApp({ forgotResponseMs: undefined });
+    expect(await took(real, 'nadie@example.test')).toBeGreaterThanOrEqual(FORGOT_RESPONSE_MS - 5);
+  });
+});
+
+describe('una sesión que se abre a la par del cambio', () => {
+  it('no sobrevive', async () => {
+    const account = await teacher();
+    await getDb().delete(refreshTokens);
+    await forgot();
+    let pending: Promise<{ status: number }> | undefined;
+    // Como un ingreso a medio hacer: la cuenta tomada y su sesión todavía sin confirmar.
+    await getDb().transaction(async (tx) => {
+      await tx.execute(sql`select id from users where id = ${account.id} for no key update`);
+      await tx.insert(refreshTokens).values({
+        userId: account.id,
+        tokenHash: 'a'.repeat(64),
+        expiresAt: new Date(Date.now() + HALF_HOUR),
+      });
+      pending = reset(mail.tokenFor()).then((res) => res);
+      await waitForBlocked();
+    });
+    expect((await pending!).status).toBe(204);
+    expect(await getDb().select().from(refreshTokens)).toEqual([]);
   });
 });
 

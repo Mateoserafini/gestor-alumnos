@@ -10,7 +10,7 @@ async function register(page: Page, email: string) {
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Contraseña', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Crear cuenta' }).click();
-  await verifyFromCheckEmail(page, email);
+  await verifyFromCheckEmail(page, email, PASSWORD);
   await expect(page.getByRole('heading', { name: 'Todavía no tenés cursos' })).toBeVisible();
 }
 

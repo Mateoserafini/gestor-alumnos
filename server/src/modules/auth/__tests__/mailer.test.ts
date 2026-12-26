@@ -108,7 +108,7 @@ describe('textos', () => {
   it.each([
     ['verificación', verificationEmail, '1 hora'],
     ['recuperación', passwordResetEmail, '30 minutos'],
-  ])('el de %s va en HTML y texto, con todo escapado', (_case, build, expires) => {
+  ])('el de %s va en HTML y texto, sin el nombre y con el link escapado', (_case, build, expires) => {
     const message = build(user, link);
     expect(message.to).toBe(user.email);
     expect(message.link).toBe(link);
@@ -116,10 +116,22 @@ describe('textos', () => {
     expect(message.text).toContain(link);
     expect(message.text).toContain(expires);
     expect(message.html).toContain(expires);
-    expect(message.html).not.toContain('<script>');
-    expect(message.html).toContain('Ana &lt;script&gt; &amp; &quot;co&quot;');
+    // El nombre es texto libre de quien se registró, quizá con el email de otra persona.
+    for (const part of [message.subject, message.html, message.text]) {
+      expect(part).not.toContain('Ana');
+      expect(part).not.toContain('<script>');
+    }
     expect(message.html).toContain(
       'href="https://app.example.test/x#token=a&amp;b=&quot;c&quot;"',
     );
+  });
+
+  it('el de verificación avisa que se va a pedir la contraseña y qué hacer si no fue ella', () => {
+    const { text, html } = verificationEmail(user, link);
+    for (const part of [text, html]) {
+      expect(part).toContain('la contraseña que elegiste al crear la cuenta');
+      expect(part).toContain('Si no creaste la cuenta');
+      expect(part).toContain('No creé esta cuenta u olvidé la contraseña');
+    }
   });
 });
