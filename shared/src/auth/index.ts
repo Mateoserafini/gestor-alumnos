@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { isVisibleText, TEXT_NOT_ALLOWED } from './text';
+
+export { TEXT_NOT_ALLOWED } from './text';
 
 export const THEMES = ['light', 'dark'] as const;
 export type Theme = (typeof THEMES)[number];
@@ -18,7 +21,8 @@ const name = z
   .string(NAME_REQUIRED)
   .trim()
   .min(1, NAME_REQUIRED)
-  .max(USER_NAME_MAX_LENGTH, `El nombre admite hasta ${USER_NAME_MAX_LENGTH} caracteres.`);
+  .max(USER_NAME_MAX_LENGTH, `El nombre admite hasta ${USER_NAME_MAX_LENGTH} caracteres.`)
+  .refine(isVisibleText, TEXT_NOT_ALLOWED);
 
 /** En minúsculas y sin espacios alrededor: así se guarda y así se busca. */
 const email = z

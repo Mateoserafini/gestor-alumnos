@@ -7,6 +7,7 @@ import {
 } from 'express-rate-limit';
 import { getDb } from '../../config/db';
 import { AppError } from '../errors/app-error';
+import { getUserId } from './require-auth';
 
 const WINDOW_MS = 15 * 60 * 1000;
 
@@ -51,14 +52,24 @@ class PostgresStore implements Store {
   }
 }
 
-/** Tope por IP en ventanas de 15 minutos; cada `name` lleva su propio contador. */
-export function authRateLimit(name: string, max: number): RateLimitRequestHandler {
+/**
+ * Pedidos privados por cuenta cada 15 minutos, entre lecturas y escrituras: cargar un curso de 30
+ * alumnos y 8 núcleos son 240 notas.
+ */
+const ACCOUNT_LIMIT_MAX = 1500;
+
+function limiter(
+  prefix: string,
+  max: number,
+  keyGenerator?: Options['keyGenerator'],
+): RateLimitRequestHandler {
   return rateLimit({
     windowMs: WINDOW_MS,
     limit: max,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
-    store: new PostgresStore(`auth:${name}`),
+    store: new PostgresStore(prefix),
+    ...(keyGenerator && { keyGenerator }),
     // Sin proxy la cabecera se ignora a propósito (`trust proxy`): el aviso de la librería sobra.
     validate: { xForwardedForHeader: false },
     handler: (_req, _res, next) => {
@@ -68,3 +79,9 @@ export function authRateLimit(name: string, max: number): RateLimitRequestHandle
     },
   });
 }
+
+/** Tope por IP en ventanas de 15 minutos; cada `name` lleva su propio contador. */
+export const authRateLimit = (name: string, max: number) => limiter(`auth:${name}`, max);
+
+/** Va después de `requireAuth`: cuenta por profesora, desde la IP que sea. */
+export const accountRateLimit = () => limiter('account', ACCOUNT_LIMIT_MAX, (req) => getUserId(req));

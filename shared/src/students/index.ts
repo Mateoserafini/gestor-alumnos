@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isVisibleText, TEXT_NOT_ALLOWED } from '../auth/text';
 import { nucleusGradesSchema } from '../grades/index';
 
 export const STUDENT_NAME_MAX_LENGTH = 80;
@@ -10,7 +11,8 @@ const requiredName = (required: string, label: string) =>
     .string(required)
     .trim()
     .min(1, required)
-    .max(STUDENT_NAME_MAX_LENGTH, `${label} admite hasta ${STUDENT_NAME_MAX_LENGTH} caracteres.`);
+    .max(STUDENT_NAME_MAX_LENGTH, `${label} admite hasta ${STUDENT_NAME_MAX_LENGTH} caracteres.`)
+    .refine(isVisibleText, TEXT_NOT_ALLOWED);
 
 const fields = {
   firstName: requiredName('Ingresá el nombre.', 'El nombre'),

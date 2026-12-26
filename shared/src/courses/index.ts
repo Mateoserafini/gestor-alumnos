@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isVisibleText, TEXT_NOT_ALLOWED } from '../auth/text';
 import { MAX_SCORE, MIN_SCORE } from '../grades/index';
 
 export const DEFAULT_NUCLEUS_COUNT = 8;
@@ -27,7 +28,8 @@ const requiredText = (required: string, label: string, max: number) =>
     .string(required)
     .trim()
     .min(1, required)
-    .max(max, `${label} admite hasta ${max} caracteres.`);
+    .max(max, `${label} admite hasta ${max} caracteres.`)
+    .refine(isVisibleText, TEXT_NOT_ALLOWED);
 
 const integerBetween = (min: number, max: number, message: string) =>
   z.number(message).int(message).min(min, message).max(max, message);
@@ -45,6 +47,7 @@ const fields = {
       z
         .string()
         .max(SUBJECT_MAX_LENGTH, `La materia admite hasta ${SUBJECT_MAX_LENGTH} caracteres.`)
+        .refine(isVisibleText, TEXT_NOT_ALLOWED)
         .nullable(),
     )
     .nullable()
@@ -101,6 +104,7 @@ export const listCoursesQuerySchema = z.object({
   school: z
     .string(INVALID_BODY)
     .trim()
+    .max(SCHOOL_MAX_LENGTH, `El colegio admite hasta ${SCHOOL_MAX_LENGTH} caracteres.`)
     .transform((value) => value || undefined)
     .optional(),
   schoolYear: z

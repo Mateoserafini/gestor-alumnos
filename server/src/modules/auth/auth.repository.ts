@@ -1,16 +1,19 @@
-import { and, eq, lte } from 'drizzle-orm';
+import { and, eq, getTableColumns, lte } from 'drizzle-orm';
 import type { Executor } from '../../config/db';
 import { refreshTokens, users } from '../../db/schema/index';
 
-export type UserRow = typeof users.$inferSelect;
+/** Todo menos el hash de la contraseña: solo `findUserByEmail`, para el login, lo lee. */
+const { passwordHash: _passwordHash, ...accountColumns } = getTableColumns(users);
 
-export async function findUserByEmail(db: Executor, email: string): Promise<UserRow | undefined> {
+export type UserRow = Omit<typeof users.$inferSelect, 'passwordHash'>;
+
+export async function findUserByEmail(db: Executor, email: string) {
   const [row] = await db.select().from(users).where(eq(users.email, email)).limit(1);
   return row;
 }
 
 export async function findUserById(db: Executor, id: string): Promise<UserRow | undefined> {
-  const [row] = await db.select().from(users).where(eq(users.id, id)).limit(1);
+  const [row] = await db.select(accountColumns).from(users).where(eq(users.id, id)).limit(1);
   return row;
 }
 
@@ -19,7 +22,11 @@ export async function findUserById(db: Executor, id: string): Promise<UserRow | 
  * tocar sus tokens, así van de a uno. `no key update` no frena las altas que la referencian.
  */
 export async function lockUser(db: Executor, id: string): Promise<UserRow | undefined> {
-  const [row] = await db.select().from(users).where(eq(users.id, id)).for('no key update');
+  const [row] = await db
+    .select(accountColumns)
+    .from(users)
+    .where(eq(users.id, id))
+    .for('no key update');
   return row;
 }
 
@@ -27,7 +34,7 @@ export async function insertUser(
   db: Executor,
   values: { name: string; email: string; passwordHash: string },
 ): Promise<UserRow> {
-  const [row] = await db.insert(users).values(values).returning();
+  const [row] = await db.insert(users).values(values).returning(accountColumns);
   return row!;
 }
 
@@ -40,7 +47,7 @@ export async function updateUser(
     .update(users)
     .set({ ...values, updatedAt: new Date() })
     .where(eq(users.id, id))
-    .returning();
+    .returning(accountColumns);
   return row;
 }
 

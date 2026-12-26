@@ -5,8 +5,10 @@ import helmet from 'helmet';
 import { pingDb } from './config/db';
 import { getEnv } from './config/env';
 import { errorHandler } from './core/middleware/error-handler';
+import { noStore, requireJson } from './core/middleware/http-guards';
 import { notFound } from './core/middleware/not-found';
 import { rejectForeignOrigins } from './core/middleware/origin-guard';
+import { accountRateLimit } from './core/middleware/rate-limit';
 import { requireAuth } from './core/middleware/require-auth';
 import { createAuthRouter } from './modules/auth/auth.routes';
 import { PASSWORD_COST } from './modules/auth/password';
@@ -23,14 +25,6 @@ export interface AppDeps {
   passwordCost?: number;
 }
 
-/** Lo que exigen los módulos de datos. La fase 5 suma `requireVerified` acá (spec §4). */
-const teacherGuards: RequestHandler[] = [requireAuth];
-
-const noStore: RequestHandler = (_req, res, next) => {
-  res.setHeader('Cache-Control', 'no-store');
-  next();
-};
-
 export function createApp(deps: AppDeps = {}): Express {
   const env = getEnv();
   const app = express();
@@ -39,12 +33,25 @@ export function createApp(deps: AppDeps = {}): Express {
   // Vercel antepone un proxy: la IP real llega en X-Forwarded-For. Sin proxy, esa cabecera la
   // escribe el cliente y no se le cree.
   app.set('trust proxy', process.env.VERCEL ? 1 : false);
-  app.use(helmet());
-  app.use(['/api/v1/auth', '/api/v1/me', '/api/v1/courses', '/api/v1/students'], noStore);
+  // Una API JSON no carga nada ni se muestra en un marco.
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        useDefaults: false,
+        directives: { 'default-src': ["'none'"], 'frame-ancestors': ["'none'"] },
+      },
+      xFrameOptions: { action: 'deny' },
+    }),
+  );
+  app.use(noStore);
   app.use(rejectForeignOrigins(env.CORS_ALLOWED_ORIGINS));
   app.use(cors({ origin: env.CORS_ALLOWED_ORIGINS, credentials: true }));
+  app.use(requireJson);
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
+
+  // Lo que exigen los módulos de datos. La fase 5 suma `requireVerified` acá (spec §4).
+  const teacherGuards: RequestHandler[] = [requireAuth, accountRateLimit()];
 
   const api = Router();
   api.use(createHealthRouter(deps.pingDb ?? pingDb));

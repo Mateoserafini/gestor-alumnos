@@ -1,7 +1,6 @@
 import type { ApiError } from '@gestora/shared/api';
 import type { ErrorRequestHandler, Response } from 'express';
-import { ZodError } from 'zod';
-import { AppError } from '../errors/app-error';
+import { AppError, NotFoundError } from '../errors/app-error';
 import { logError } from '../errors/log-error';
 
 function send(
@@ -24,19 +23,9 @@ function bodyParserError(err: unknown): { status: number; type?: unknown } | und
     : undefined;
 }
 
-/**
- * Postgres rechaza un byte nulo en un texto (22021): es un dato del pedido, no una falla. Drizzle
- * envuelve su error en `cause`.
- */
-function isInvalidText(err: unknown): boolean {
-  let current = err;
-  while (typeof current === 'object' && current !== null) {
-    const { code, cause } = current as { code?: unknown; cause?: unknown };
-    if (code === '22021') return true;
-    current = cause;
-  }
-  return false;
-}
+/** El router no pudo decodificar un parámetro de la ruta (`%` mal formado): es un id que no existe. */
+const isBadPathParam = (err: unknown) =>
+  err instanceof URIError && (err as { status?: unknown }).status === 400;
 
 export const errorHandler: ErrorRequestHandler = (err, _req, res, next) => {
   // Con la respuesta ya empezada no se puede escribir otra: Express corta la conexión.
@@ -44,12 +33,9 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, next) => {
     next(err);
     return;
   }
-  if (err instanceof AppError) {
-    send(res, err.status, err.code, err.message, err.details);
-    return;
-  }
-  if (err instanceof ZodError) {
-    send(res, 400, 'VALIDATION_ERROR', err.issues[0]?.message ?? 'Datos inválidos.', err.issues);
+  const known = isBadPathParam(err) ? new NotFoundError() : err;
+  if (known instanceof AppError) {
+    send(res, known.status, known.code, known.message, known.details);
     return;
   }
   const parser = bodyParserError(err);
@@ -63,10 +49,6 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, next) => {
   }
   if (parser) {
     send(res, parser.status, 'VALIDATION_ERROR', 'No se pudo leer el cuerpo del pedido.');
-    return;
-  }
-  if (isInvalidText(err)) {
-    send(res, 400, 'VALIDATION_ERROR', 'El texto tiene caracteres no permitidos.');
     return;
   }
   logError('http.unhandled_error', err);
