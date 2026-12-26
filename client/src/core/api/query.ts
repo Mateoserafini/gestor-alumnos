@@ -1,0 +1,41 @@
+import { QueryClient } from '@tanstack/react-query';
+import { ApiRequestError } from './client';
+
+/**
+ * Datos del server en la app (TanStack Query). Las reglas están solo acá.
+ *
+ * Reintentos: un 4xx no cambia solo (y contra un 429 no se insiste); sin red o con 5xx, dos veces
+ * más. Las escrituras nunca se reintentan. `networkMode: 'always'`: sin conexión el pedido falla y
+ * se avisa, en vez de quedar en pausa.
+ *
+ * Claves: todo lo de cursos cuelga de `['courses']`.
+ *   ['courses', 'list', 'active' | 'archived']
+ *   ['courses', 'detail', courseId]
+ *   ['courses', 'detail', courseId, ...]   lo que es de ese curso (sus alumnos)
+ *
+ * Invalidación: toda escritura que cambie algo que un curso muestra (el curso, sus alumnos o sus
+ * notas) invalida `courseKeys.all` al terminar, salga bien o mal, y espera a que se vuelva a leer.
+ * La caché entera se borra al cerrar la sesión o cambiar de cuenta (`AuthProvider`).
+ */
+export const courseKeys = {
+  all: ['courses'] as const,
+  list: (archived: boolean) => ['courses', 'list', archived ? 'archived' : 'active'] as const,
+  detail: (courseId: string) => ['courses', 'detail', courseId] as const,
+};
+
+const MAX_RETRIES = 2;
+
+const isTransient = (error: unknown) =>
+  error instanceof ApiRequestError && (error.status === 0 || error.status >= 500);
+
+export function createQueryClient() {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        networkMode: 'always',
+        retry: (failures, error) => failures < MAX_RETRIES && isTransient(error),
+      },
+      mutations: { networkMode: 'always', retry: false },
+    },
+  });
+}

@@ -34,6 +34,8 @@ export function SidePanel({ title, description, onClose, footer, children }: Sid
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       // Un diálogo abierto se cierra solo, sin llevarse el panel.
       if (event.target instanceof Element && event.target.closest('dialog')) return;
+      // Sin esto, el mismo Esc cierra en el navegador el diálogo que `close` llegue a abrir.
+      event.preventDefault();
       close();
     };
     document.addEventListener('keydown', onKeyDown);

@@ -3,6 +3,8 @@ import { TEST_DATABASE_URL } from '../server/src/test/database-url';
 
 export default defineConfig({
   testDir: '.',
+  // Corre con los servidores ya levantados y la base de pruebas migrada.
+  globalSetup: './global-setup.ts',
   outputDir: '../test-results',
   reporter: [['list'], ['html', { outputFolder: '../playwright-report', open: 'never' }]],
   fullyParallel: true,

@@ -1,0 +1,139 @@
+import type { Course } from '@gestora/shared/courses';
+import { Archive, ArchiveRestore, FolderSearch, Pencil, Users } from 'lucide-react';
+import { Link, useParams } from 'react-router';
+import { ApiRequestError } from '../../core/api/client';
+import { Button } from '../../core/components/Button';
+import { EmptyState } from '../../core/components/EmptyState';
+import { Notice } from '../../core/components/Notice';
+import { WithSidePanel } from '../../core/components/SidePanel';
+import { Skeleton } from '../../core/components/Skeleton';
+import { courseFaceStyle } from '../../core/design/courseColors';
+import { courseIcon } from '../../core/design/courseIcons';
+import { SHIFT_LABELS } from '../../core/design/shiftLabels';
+import { BackLink } from './BackLink';
+import { courseName } from './courseName';
+import { useCourse } from './queries';
+import { LoadError } from './states';
+import { useArchive } from './useArchive';
+import { useCourseForm } from './useCourseForm';
+import { useNotice } from './useNotice';
+
+export function CoursePage() {
+  const { courseId = '' } = useParams();
+  // Al pasar a otro curso, el panel y los avisos se montan de nuevo.
+  return <CourseScreen key={courseId} courseId={courseId} />;
+}
+
+const details = ({ school, shift, schoolYear, passingScore }: Course) =>
+  `${[school, shift && SHIFT_LABELS[shift].toLowerCase(), `ciclo ${schoolYear}`]
+    .filter(Boolean)
+    .join(', ')}. Se aprueba con ${passingScore}.`;
+
+function CourseScreen({ courseId }: { courseId: string }) {
+  const { data: course, error, refetch } = useCourse(courseId);
+  const { notify, dismiss, notice } = useNotice();
+  const form = useCourseForm(notify, dismiss);
+  const archive = useArchive(notify);
+
+  if (error instanceof ApiRequestError && error.status === 404) {
+    return (
+      <EmptyState
+        icon={FolderSearch}
+        title="No encontramos ese curso"
+        action={
+          <Link
+            to="/"
+            className="inline-flex min-h-11 items-center rounded-field px-2 font-semibold text-accent underline"
+          >
+            Volver a tus cursos
+          </Link>
+        }
+      >
+        Puede que la dirección esté mal escrita o que ese curso no sea tuyo.
+      </EmptyState>
+    );
+  }
+
+  if (!course) {
+    return (
+      <>
+        <BackLink to="/">Tus cursos</BackLink>
+        {error ? (
+          <LoadError error={error} onRetry={() => void refetch()} />
+        ) : (
+          <>
+            <p role="status" className="sr-only">
+              Cargando el curso…
+            </p>
+            <Skeleton className="mb-5 h-14 max-w-md" />
+            <Skeleton className="h-52" />
+          </>
+        )}
+      </>
+    );
+  }
+
+  const Icon = courseIcon(course.icon);
+  const archived = course.archivedAt !== null;
+
+  return (
+    <>
+      <WithSidePanel panel={form.panel}>
+        {archived ? (
+          <BackLink to="/archived">Cursos archivados</BackLink>
+        ) : (
+          <BackLink to="/">Tus cursos</BackLink>
+        )}
+        <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-3">
+          <span aria-hidden style={courseFaceStyle(course.color)} className="flex w-16 flex-col">
+            <span className="course-face h-2 w-7 rounded-t-field" />
+            <span className="course-face flex h-12 items-center justify-center rounded-field rounded-tl-none">
+              <Icon className="size-7" strokeWidth={1.75} />
+            </span>
+          </span>
+          <div className="min-w-0 flex-1 basis-56 wrap-anywhere">
+            <h2 className="text-2xl font-bold">{courseName(course)}</h2>
+            <p className="text-sm text-muted">{details(course)}</p>
+          </div>
+          {!archived && (
+            <div className="flex gap-2">
+              <Button variant="secondary" icon={Pencil} onClick={() => form.open(course)}>
+                Editar
+              </Button>
+              <Button
+                variant="quiet"
+                icon={Archive}
+                disabled={archive.pending}
+                onClick={() => form.closeThen(() => archive.archive(course))}
+              >
+                Archivar
+              </Button>
+            </div>
+          )}
+        </div>
+
+        {archived && (
+          <div className="mb-5 flex flex-wrap items-center gap-3">
+            <div className="min-w-0 flex-1 basis-72">
+              <Notice>Este curso está archivado: se puede ver, pero no modificar.</Notice>
+            </div>
+            <Button
+              icon={ArchiveRestore}
+              loading={archive.pending}
+              onClick={() => void archive.restore(course)}
+            >
+              Restaurar
+            </Button>
+          </div>
+        )}
+
+        {/* La tarea de alumnos reemplaza este hueco por la lista. */}
+        <EmptyState icon={Users} title="Alumnos">
+          La lista del curso, con las notas de cada núcleo, va a aparecer en este lugar.
+        </EmptyState>
+      </WithSidePanel>
+      {archive.dialog}
+      {notice}
+    </>
+  );
+}

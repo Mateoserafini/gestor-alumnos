@@ -32,6 +32,8 @@ export function fakeApi(routes: Record<string, Handler> = {}) {
   const handlers: Record<string, Handler> = {
     '/auth/refresh': noSession,
     '/auth/logout': () => json(204),
+    // El panel pide los cursos apenas hay sesión: por defecto, ninguno.
+    '/courses': () => json(200, { data: { courses: [] } }),
     ...routes,
   };
   const fetch = vi.fn(async (url: string | URL | Request, init: RequestInit = {}) => {

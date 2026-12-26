@@ -64,6 +64,12 @@ export function NumberStepper({
               if (text && Number.isInteger(next) && next >= min && next <= max) onChange(next);
             }}
             onBlur={commit}
+            // Enter no envía el formulario con un valor distinto del que se ve: primero se ajusta.
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' || draft === null) return;
+              if (!draft || Number(draft) !== value) event.preventDefault();
+              commit();
+            }}
             className={`${CONTROL_CLASS} w-16! [appearance:textfield] text-center font-semibold tabular-nums [&::-webkit-inner-spin-button]:appearance-none`}
           />
           <IconButton

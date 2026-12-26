@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -64,5 +64,19 @@ describe('SidePanel', () => {
     expect(screen.getByRole('dialog', { name: 'Benítez, Tomás' })).toHaveFocus();
     await user.keyboard('{Escape}');
     expect(screen.getByRole('button', { name: 'Benítez' })).toHaveFocus();
+  });
+});
+
+describe('SidePanel con Esc', () => {
+  it('consume la tecla: si no, el navegador cierra el diálogo que se abre por ella', () => {
+    const onClose = vi.fn();
+    render(
+      <SidePanel title="Curso" onClose={onClose}>
+        <input aria-label="Nombre" />
+      </SidePanel>,
+    );
+    const notPrevented = fireEvent.keyDown(screen.getByLabelText('Nombre'), { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(notPrevented).toBe(false);
   });
 });

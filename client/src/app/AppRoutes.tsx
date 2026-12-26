@@ -3,6 +3,8 @@ import { Route, Routes } from 'react-router';
 import { GuestOnly, RequireAuth } from '../features/auth/guards';
 import { LoginPage } from '../features/auth/LoginPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
+import { ArchivedPage } from '../features/courses/ArchivedPage';
+import { CoursePage } from '../features/courses/CoursePage';
 import { HomePage } from './HomePage';
 
 // Solo en desarrollo: en el build de producción este import desaparece.
@@ -18,6 +20,8 @@ export function AppRoutes() {
       {/* Las pantallas privadas van acá adentro: ya salen con encabezado y menú. */}
       <Route element={<RequireAuth />}>
         <Route path="/" element={<HomePage />} />
+        <Route path="/archived" element={<ArchivedPage />} />
+        <Route path="/courses/:courseId" element={<CoursePage />} />
       </Route>
       {DesignPage && (
         <Route

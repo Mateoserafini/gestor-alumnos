@@ -27,6 +27,8 @@ export type AuthState =
 
 interface AuthContextValue {
   state: AuthState;
+  /** El cliente que tiene la sesión: con este se piden los datos. */
+  client: ApiClient;
   login: (input: LoginInput) => Promise<void>;
   register: (input: RegisterInput) => Promise<void>;
   /** Si el server no la cierra, lanza el error y la sesión sigue abierta. */
@@ -94,6 +96,7 @@ export function AuthProvider({
   const value = useMemo<AuthContextValue>(
     () => ({
       state,
+      client,
       login: (input) => client.signIn('/auth/login', input),
       register: (input) => client.signIn('/auth/register', input),
       logout: async () => {

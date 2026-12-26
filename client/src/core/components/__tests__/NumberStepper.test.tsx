@@ -79,3 +79,22 @@ describe('NumberStepper', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 });
+
+describe('NumberStepper en un formulario', () => {
+  it('Enter con un número fuera de rango lo ajusta y no envía lo que no se ve', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
+    render(
+      <form onSubmit={onSubmit}>
+        <Demo initial={8} />
+        <button type="submit">Guardar</button>
+      </form>,
+    );
+    await user.clear(field());
+    await user.type(field(), '30{Enter}');
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(field()).toHaveValue(20);
+    await user.type(field(), '{Enter}');
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+});
