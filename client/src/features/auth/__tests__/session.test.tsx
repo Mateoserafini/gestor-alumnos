@@ -1,13 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, useLocation } from 'react-router';
+import { useLocation } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { AppRoutes } from '../../../app/AppRoutes';
 import { createApiClient } from '../../../core/api/client';
 import { THEME_STORAGE_KEY } from '../../../core/design/theme';
 import { deferred, failure, fakeApi, noSession, session, TEACHER } from '../../../test/fakeApi';
+import { TestRouter } from '../../../test/TestRouter';
 import { AuthProvider, SESSION_CHANNEL } from '../AuthProvider';
 
 beforeEach(() => {
@@ -27,12 +28,12 @@ function setup(routes: Parameters<typeof fakeApi>[0] = {}, path = '/', state?: u
   const [pathname, query] = path.split('?');
   render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={[{ pathname, search: query ? `?${query}` : '', state }]}>
+      <TestRouter initialEntries={[{ pathname, search: query ? `?${query}` : '', state }]}>
         <AuthProvider client={api}>
           <AppRoutes />
           <Location />
         </AuthProvider>
-      </MemoryRouter>
+      </TestRouter>
     </QueryClientProvider>,
   );
   return { ...fake, api, queryClient, user: userEvent.setup() };

@@ -1,0 +1,229 @@
+import { expect, test, type Page } from '@playwright/test';
+
+// Todo inventado; cada corrida usa cuentas distintas.
+const PASSWORD = 'clave-de-prueba-123';
+
+async function register(page: Page, email: string) {
+  await page.goto('/register');
+  await page.getByLabel('Nombre').fill('Profe Inventada');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Contraseña', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Crear cuenta' }).click();
+  await expect(page.getByRole('heading', { name: 'Todavía no tenés cursos' })).toBeVisible();
+}
+
+async function createCourse(page: Page) {
+  await page.getByRole('button', { name: 'Crear curso' }).click();
+  const form = page.getByRole('dialog', { name: 'Crear curso' });
+  await form.getByLabel('Colegio').fill('Colegio del Aromo');
+  await form.getByLabel('Materia').fill('Matemática');
+  await form.getByLabel('Año y división').fill('3° B');
+  await form.getByLabel('Año y división').press('Enter');
+  await page.getByRole('link', { name: /3° B/ }).click();
+  await expect(page.getByRole('heading', { name: 'Todavía no hay alumnos' })).toBeVisible();
+}
+
+const table = (page: Page) =>
+  page.getByRole('table', { name: 'Nota final de cada núcleo por alumno' });
+const row = (page: Page, name: string) =>
+  table(page)
+    .getByRole('row')
+    .filter({ has: page.getByRole('button', { name, exact: true }) });
+const panel = (page: Page, name: string) => page.getByRole('dialog', { name });
+const cell = (page: Page, nucleus: number, attempt: string) =>
+  page.getByRole('combobox', { name: `Núcleo ${nucleus}, ${attempt}`, exact: true });
+/** La nota final de un núcleo, como la dice el lector de pantalla. */
+const finals = (page: Page, student: string) =>
+  row(page, student).locator('td span.sr-only').allTextContents();
+const panelFinal = (page: Page, nucleus: number) =>
+  page
+    .getByRole('dialog')
+    .getByRole('row')
+    .filter({ has: cell(page, nucleus, 'evaluación') })
+    .locator('th span.sr-only');
+
+const EXPECTED = [
+  'Aprobado, 8',
+  'Aprobado, 9',
+  'Aprobado, 7',
+  'No aprobado, 6',
+  'Ausente',
+  'Aprobado, 10',
+  'Sin nota',
+  'Sin nota',
+];
+
+async function noHorizontalScroll(page: Page) {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+test('cargar alumnos y notas, corregir un fallo, archivar y restaurar', async ({
+  page,
+  browser,
+}, testInfo) => {
+  const run = `${testInfo.project.name}-${Date.now()}`;
+  await register(page, `alumnos-${run}@example.com`);
+  await createCourse(page);
+  const courseUrl = page.url();
+
+  // Tres alumnos, solo con el teclado.
+  await page.getByRole('button', { name: 'Agregar alumno' }).press('Enter');
+  const add = panel(page, 'Agregar alumno');
+  await expect(add.getByLabel('Nombre')).toBeFocused();
+  for (const [first, last] of [
+    ['Bruno', 'Benítez'],
+    ['Ana', 'Acosta'],
+    ['Carla', 'Cabrera'],
+  ] as const) {
+    await page.keyboard.type(first);
+    await page.keyboard.press('Tab');
+    await page.keyboard.type(last);
+    await page.keyboard.press('Enter');
+    await expect(add.getByText(`Agregaste a ${last}, ${first}.`)).toBeVisible();
+    await expect(add.getByLabel('Nombre')).toBeFocused();
+    await expect(add.getByLabel('Nombre')).toHaveValue('');
+  }
+  await page.keyboard.press('Escape');
+  await expect(add).toHaveCount(0);
+  await expect(table(page).getByRole('button')).toHaveText([
+    'Acosta, Ana',
+    'Benítez, Bruno',
+    'Cabrera, Carla',
+  ]);
+  await noHorizontalScroll(page);
+
+  // El panel: la misma pantalla, con su dirección.
+  await table(page).getByRole('button', { name: 'Acosta, Ana' }).click();
+  await expect(page).toHaveURL(/\/students\/[0-9a-f-]{36}$/);
+  const studentUrl = page.url();
+  const ana = panel(page, 'Acosta, Ana');
+  await expect(ana).toBeVisible();
+  if (testInfo.project.name === 'desktop') await expect(table(page)).toBeVisible();
+  else await expect(table(page)).toBeHidden();
+
+  // Aprobado, sube la nota, aprueba en el recuperatorio, no aprueba, ausente y un 10.
+  await cell(page, 1, 'evaluación').focus();
+  await page.keyboard.press('8');
+  await page.keyboard.press('Enter');
+  await expect(cell(page, 2, 'evaluación')).toBeFocused();
+  await page.keyboard.press('7');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('9');
+  await cell(page, 3, 'evaluación').focus();
+  await page.keyboard.press('4');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('7');
+  await cell(page, 4, 'evaluación').focus();
+  await page.keyboard.press('3');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('5');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('6');
+  await cell(page, 5, 'evaluación').focus();
+  await page.keyboard.press('a');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('10');
+  await expect(cell(page, 6, 'evaluación')).toHaveValue('10');
+  await expect(cell(page, 1, 'recuperatorio 1')).toHaveAccessibleDescription('Opcional');
+  // Con la lista del sistema (mouse o dedo).
+  await cell(page, 7, 'evaluación').selectOption('2');
+  await expect(panelFinal(page, 7)).toHaveText('No aprobado, 2');
+  await cell(page, 7, 'evaluación').focus();
+  await page.keyboard.press('Delete');
+  for (const [index, final] of EXPECTED.entries()) {
+    await expect(panelFinal(page, index + 1)).toHaveText(final);
+  }
+  await expect(ana.getByText('Las notas se guardan solas.')).toBeVisible();
+  await noHorizontalScroll(page);
+
+  // Recargar y entrar directo por la dirección conservan todo.
+  await page.reload();
+  await expect(cell(page, 6, 'evaluación')).toHaveValue('10');
+  await page.goto(courseUrl);
+  await expect.poll(() => finals(page, 'Acosta, Ana')).toEqual(EXPECTED);
+  await page.goto(studentUrl);
+  await expect(cell(page, 4, 'recuperatorio 2')).toHaveValue('6');
+
+  // Siguiente y anterior sin cerrar; "atrás" cierra el panel.
+  await page.getByRole('button', { name: 'Alumno siguiente' }).click();
+  await expect(panel(page, 'Benítez, Bruno')).toBeVisible();
+  await expect(cell(page, 1, 'evaluación')).toHaveValue('');
+  await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
+  await table(page).getByRole('button', { name: 'Acosta, Ana' }).click();
+  await page.getByRole('button', { name: 'Alumno siguiente' }).click();
+  await page.goBack();
+  await expect(page).toHaveURL(courseUrl);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  // Un nombre a medio cambiar: "atrás" y recargar preguntan.
+  await table(page).getByRole('button', { name: 'Cabrera, Carla' }).click();
+  const firstName = page.getByRole('dialog').getByLabel('Nombre');
+  await firstName.fill('Carlota');
+  await page.goBack();
+  const discard = panel(page, '¿Descartar los cambios?');
+  await expect(discard).toBeVisible();
+  await discard.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(firstName).toHaveValue('Carlota');
+  const unload = page.waitForEvent('dialog');
+  // La recarga queda frenada por el aviso del navegador: no se espera a que termine.
+  void page.evaluate(() => location.reload());
+  const warning = await unload;
+  expect(warning.type()).toBe('beforeunload');
+  await warning.dismiss();
+  await expect(firstName).toHaveValue('Carlota');
+  await page.getByRole('button', { name: 'Guardar' }).click();
+  await expect(panel(page, 'Cabrera, Carlota')).toBeVisible();
+
+  // Un guardado que falla se ve como tal, no se pierde y se reintenta.
+  const failing = '**/grades/1/exam';
+  await page.route(failing, (route) => route.abort('connectionfailed'));
+  await cell(page, 1, 'evaluación').focus();
+  await page.keyboard.press('9');
+  const alert = page.getByRole('dialog').getByRole('alert');
+  await expect(alert).toContainText('No se guardó la evaluación del núcleo 1.');
+  await expect(cell(page, 1, 'evaluación')).toHaveAttribute('data-state', 'failed');
+  await expect(panelFinal(page, 1)).toHaveText('Sin nota');
+  await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText(
+    'Hay 1 nota sin guardar: Cabrera, Carlota.',
+  );
+  await expect(row(page, 'Cabrera, Carlota')).toContainText('Sin guardar');
+  await expect.poll(async () => (await finals(page, 'Cabrera, Carlota'))[0]).toBe('Sin nota');
+  await page.unroute(failing);
+  await page.getByRole('button', { name: 'Reintentar' }).click();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect.poll(async () => (await finals(page, 'Cabrera, Carlota'))[0]).toBe('Aprobado, 9');
+  await page.reload();
+  await expect.poll(async () => (await finals(page, 'Cabrera, Carlota'))[0]).toBe('Aprobado, 9');
+
+  // Archivar y restaurar: no se pierde nada.
+  await table(page).getByRole('button', { name: 'Acosta, Ana' }).click();
+  await ana.getByRole('button', { name: 'Archivar alumno' }).click();
+  const confirm = panel(page, '¿Archivar a Acosta, Ana?');
+  await expect(confirm).toContainText('No se pierde nada');
+  await confirm.getByRole('button', { name: 'Archivar' }).click();
+  await expect(page).toHaveURL(courseUrl);
+  await expect(row(page, 'Acosta, Ana')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Alumnos archivados (1)' }).click();
+  await page.getByRole('button', { name: 'Acosta, Ana', exact: true }).click();
+  await expect(ana.getByText(/Este alumno está archivado/)).toBeVisible();
+  await expect(ana.getByRole('combobox')).toHaveCount(0);
+  await ana.getByRole('button', { name: 'Restaurar', exact: true }).click();
+  await expect(cell(page, 6, 'evaluación')).toHaveValue('10');
+  await ana.getByRole('button', { name: 'Cerrar', exact: true }).click();
+  await expect.poll(() => finals(page, 'Acosta, Ana')).toEqual(EXPECTED);
+
+  // Otra profesora no ve nada de esto.
+  const context = await browser.newContext(testInfo.project.use);
+  const stranger = await context.newPage();
+  await register(stranger, `ajena-${run}@example.com`);
+  await stranger.goto(studentUrl);
+  await expect(
+    stranger.getByRole('heading', { name: 'No encontramos ese curso' }),
+  ).toBeVisible();
+  await expect(stranger.getByText('Acosta')).toHaveCount(0);
+  await context.close();
+});

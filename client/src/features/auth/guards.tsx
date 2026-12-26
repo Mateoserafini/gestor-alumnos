@@ -3,6 +3,7 @@ import { AppShell } from '../../app/AppShell';
 import { Button } from '../../core/components/Button';
 import { Notice } from '../../core/components/Notice';
 import { Skeleton } from '../../core/components/Skeleton';
+import { UnsavedProvider } from '../../core/navigation/unsaved';
 import { AuthLayout } from './AuthLayout';
 import { useAuth } from './AuthProvider';
 import { returnPath } from './returnPath';
@@ -57,9 +58,11 @@ export function RequireAuth() {
       );
     case 'authenticated':
       return (
-        <AppShell key={state.user.id} userMenu={<UserMenu user={state.user} />}>
-          <Outlet />
-        </AppShell>
+        <UnsavedProvider key={state.user.id}>
+          <AppShell userMenu={<UserMenu user={state.user} />}>
+            <Outlet />
+          </AppShell>
+        </UnsavedProvider>
       );
   }
 }

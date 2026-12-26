@@ -4,10 +4,12 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { errorMessage } from '../../core/api/errorMessage';
 import { Button } from '../../core/components/Button';
 import { Notice } from '../../core/components/Notice';
+import { useConfirmLeave } from '../../core/navigation/unsaved';
 import { useAuth } from './AuthProvider';
 
 export function UserMenu({ user }: { user: PublicUser }) {
   const { logout } = useAuth();
+  const confirmLeave = useConfirmLeave();
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
@@ -76,7 +78,12 @@ export function UserMenu({ user }: { user: PublicUser }) {
               No se pudo cerrar la sesión. Sigue abierta en este equipo. {error}
             </Notice>
           )}
-          <Button variant="secondary" icon={LogOut} loading={pending} onClick={signOut}>
+          <Button
+            variant="secondary"
+            icon={LogOut}
+            loading={pending}
+            onClick={() => confirmLeave(() => void signOut())}
+          >
             Cerrar sesión
           </Button>
         </div>

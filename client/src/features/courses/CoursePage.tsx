@@ -1,5 +1,5 @@
 import type { Course } from '@gestora/shared/courses';
-import { Archive, ArchiveRestore, FolderSearch, Pencil, Users } from 'lucide-react';
+import { Archive, ArchiveRestore, FolderSearch, Pencil } from 'lucide-react';
 import { Link, useParams } from 'react-router';
 import { ApiRequestError } from '../../core/api/client';
 import { Button } from '../../core/components/Button';
@@ -10,6 +10,7 @@ import { Skeleton } from '../../core/components/Skeleton';
 import { courseFaceStyle } from '../../core/design/courseColors';
 import { courseIcon } from '../../core/design/courseIcons';
 import { SHIFT_LABELS } from '../../core/design/shiftLabels';
+import { useCourseStudents } from '../students/useCourseStudents';
 import { BackLink } from './BackLink';
 import { courseName } from './courseName';
 import { useCourse } from './queries';
@@ -34,6 +35,14 @@ function CourseScreen({ courseId }: { courseId: string }) {
   const { notify, dismiss, notice } = useNotice();
   const form = useCourseForm(notify, dismiss);
   const archive = useArchive(notify);
+  const students = useCourseStudents({
+    courseId,
+    course,
+    notify,
+    closeCourseForm: form.closeThen,
+    onRestoreCourse: (value) => void archive.restore(value),
+    courseBusy: archive.pending,
+  });
 
   if (error instanceof ApiRequestError && error.status === 404) {
     return (
@@ -78,7 +87,7 @@ function CourseScreen({ courseId }: { courseId: string }) {
 
   return (
     <>
-      <WithSidePanel panel={form.panel}>
+      <WithSidePanel panel={form.panel || students.panel}>
         {archived ? (
           <BackLink to="/archived">Cursos archivados</BackLink>
         ) : (
@@ -96,15 +105,22 @@ function CourseScreen({ courseId }: { courseId: string }) {
             <p className="text-sm text-muted">{details(course)}</p>
           </div>
           {!archived && (
-            <div className="flex gap-2">
-              <Button variant="secondary" icon={Pencil} onClick={() => form.open(course)}>
+            <div className="flex flex-wrap gap-2">
+              {students.addButton}
+              <Button
+                variant="secondary"
+                icon={Pencil}
+                onClick={() => students.closeThen(() => form.open(course))}
+              >
                 Editar
               </Button>
               <Button
                 variant="quiet"
                 icon={Archive}
                 disabled={archive.pending}
-                onClick={() => form.closeThen(() => archive.archive(course))}
+                onClick={() =>
+                  form.closeThen(() => students.closeThen(() => archive.archive(course)))
+                }
               >
                 Archivar
               </Button>
@@ -127,11 +143,9 @@ function CourseScreen({ courseId }: { courseId: string }) {
           </div>
         )}
 
-        {/* La tarea de alumnos reemplaza este hueco por la lista. */}
-        <EmptyState icon={Users} title="Alumnos">
-          La lista del curso, con las notas de cada núcleo, va a aparecer en este lugar.
-        </EmptyState>
+        {students.list}
       </WithSidePanel>
+      {students.dialog}
       {archive.dialog}
       {notice}
     </>

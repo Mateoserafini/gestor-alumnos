@@ -2,11 +2,12 @@ import type { Course } from '@gestora/shared/courses';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, useLocation } from 'react-router';
+import { useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../../app/AppRoutes';
 import { createQueryClient } from '../../../core/api/query';
 import { deferred, failure, fakeApi, json, session } from '../../../test/fakeApi';
+import { TestRouter } from '../../../test/TestRouter';
 import { AuthProvider } from '../../auth/AuthProvider';
 
 const ID = '9c2f0a3e-1b7d-4c55-8e0a-2d9f6b1a4c01';
@@ -60,12 +61,12 @@ function setup(routes: Parameters<typeof fakeApi>[0] = {}, path = '/') {
   queryClient.getDefaultOptions().queries!.retryDelay = 0;
   render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={[path]}>
+      <TestRouter initialEntries={[path]}>
         <AuthProvider>
           <AppRoutes />
           <Location />
         </AuthProvider>
-      </MemoryRouter>
+      </TestRouter>
     </QueryClientProvider>,
   );
   const sent = (route: string, method: string) =>

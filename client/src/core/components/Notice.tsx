@@ -1,5 +1,5 @@
 import { CircleAlert, CircleCheck, Info, X } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useEffect, useEffectEvent, type ReactNode } from 'react';
 import { IconButton } from './IconButton';
 
 const TONES = {
@@ -8,7 +8,12 @@ const TONES = {
   error: { Icon: CircleAlert, className: 'bg-fail-soft text-fail' },
 };
 
-/** Aviso en la página; con `floating` es un aviso breve abajo de la pantalla. */
+const SUCCESS_MS = 6000;
+
+/**
+ * Aviso en la página; con `floating` es un aviso breve abajo de la pantalla. El de éxito que se
+ * puede cerrar se va solo; los errores quedan.
+ */
 export function Notice({
   tone = 'info',
   floating = false,
@@ -21,6 +26,14 @@ export function Notice({
   children: ReactNode;
 }) {
   const { Icon, className } = TONES[tone];
+  const expires = tone === 'success' && onDismiss !== undefined;
+  const expire = useEffectEvent(() => onDismiss?.());
+
+  useEffect(() => {
+    if (!expires) return;
+    const timer = setTimeout(expire, SUCCESS_MS);
+    return () => clearTimeout(timer);
+  }, [expires]);
   return (
     <div
       role={tone === 'error' ? 'alert' : 'status'}

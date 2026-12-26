@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
+import { TestRouter } from '../../../test/TestRouter';
 import { describe, expect, it } from 'vitest';
 import { AppRoutes } from '../../../app/AppRoutes';
 import { createApiClient } from '../../../core/api/client';
@@ -12,11 +12,11 @@ async function setup(path: '/login' | '/register', routes: Parameters<typeof fak
   const fake = fakeApi(routes);
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter initialEntries={[path]}>
+      <TestRouter initialEntries={[path]}>
         <AuthProvider client={createApiClient(fake.fetch)}>
           <AppRoutes />
         </AuthProvider>
-      </MemoryRouter>
+      </TestRouter>
     </QueryClientProvider>,
   );
   await screen.findByRole('button', { name: path === '/login' ? 'Entrar' : 'Crear cuenta' });

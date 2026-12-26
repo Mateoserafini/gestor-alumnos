@@ -15,12 +15,15 @@ import { ApiRequestError } from './client';
  *
  * Invalidación: toda escritura que cambie algo que un curso muestra (el curso, sus alumnos o sus
  * notas) invalida `courseKeys.all` al terminar, salga bien o mal, y espera a que se vuelva a leer.
+ * Las notas se guardan casillero por casillero: la respuesta se escribe en la caché de alumnos y la
+ * invalidación solo relee si hubo un fallo (`features/students/gradeSaves`).
  * La caché entera se borra al cerrar la sesión o cambiar de cuenta (`AuthProvider`).
  */
 export const courseKeys = {
   all: ['courses'] as const,
   list: (archived: boolean) => ['courses', 'list', archived ? 'archived' : 'active'] as const,
   detail: (courseId: string) => ['courses', 'detail', courseId] as const,
+  students: (courseId: string) => ['courses', 'detail', courseId, 'students'] as const,
 };
 
 const MAX_RETRIES = 2;
