@@ -385,7 +385,7 @@ describe('panel del alumno', () => {
     await user.type(screen.getByLabelText('Nombre', { selector: 'input' }), 'x');
     await user.click(back());
     await user.click(within(discardDialog()!).getByRole('button', { name: 'Descartar' }));
-    expect(location()).toBe(COURSE_PATH);
+    await waitFor(() => expect(location()).toBe(COURSE_PATH));
     expect(screen.queryByRole('dialog', { name: /Acosta/ })).toBeNull();
   });
 });
