@@ -139,6 +139,16 @@ test('cargar alumnos y notas, corregir un fallo, archivar y restaurar', async ({
   await expect(ana.getByText('Las notas se guardan solas.')).toBeVisible();
   await noHorizontalScroll(page);
 
+  // En una notebook de 1366x768 se ven los ocho núcleos sin desplazar; con el dedo, 44px.
+  if (testInfo.project.name === 'desktop') {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await cell(page, 1, 'evaluación').focus();
+    await expect(cell(page, 8, 'recuperatorio 2')).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize({ width: 1440, height: 900 });
+  } else {
+    expect((await cell(page, 8, 'evaluación').boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+
   // Recargar y entrar directo por la dirección conservan todo.
   await page.reload();
   await expect(cell(page, 6, 'evaluación')).toHaveValue('10');
@@ -198,6 +208,45 @@ test('cargar alumnos y notas, corregir un fallo, archivar y restaurar', async ({
   await expect.poll(async () => (await finals(page, 'Cabrera, Carlota'))[0]).toBe('Aprobado, 9');
   await page.reload();
   await expect.poll(async () => (await finals(page, 'Cabrera, Carlota'))[0]).toBe('Aprobado, 9');
+
+  // Un 10 manda un solo pedido: si falla y se descarta, no queda un 1 guardado.
+  await table(page).getByRole('button', { name: 'Cabrera, Carlota' }).click();
+  const second = cell(page, 2, 'evaluación');
+  const sent: unknown[] = [];
+  await page.route('**/grades/2/exam', (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.abort('connectionfailed');
+  });
+  await second.focus();
+  await page.keyboard.type('10');
+  await expect(alert).toContainText('No se guardó la evaluación del núcleo 2.');
+  await page.waitForTimeout(1500);
+  expect(sent).toEqual([{ score: 10 }]);
+  await alert.getByRole('button', { name: 'Descartar' }).click();
+  await expect(second).toHaveValue('');
+  await page.unroute('**/grades/2/exam');
+  // Un 1 solo se guarda un momento después.
+  await second.focus();
+  await page.keyboard.press('1');
+  await expect(second).toHaveAttribute('data-state', 'waiting');
+  await expect(panelFinal(page, 2)).toHaveText('No aprobado, 1');
+
+  // La misma evaluación para todo el curso, sin salir del casillero.
+  await page.keyboard.press('PageUp');
+  await expect(panel(page, 'Benítez, Bruno')).toBeVisible();
+  await expect(second).toBeFocused();
+  await page.keyboard.press('8');
+  await page.keyboard.press('PageDown');
+  await expect(panel(page, 'Cabrera, Carlota')).toBeVisible();
+  await expect(second).toBeFocused();
+  // Estas teclas el navegador las usaría para cambiar la nota.
+  await page.keyboard.press('End');
+  await page.keyboard.press('Home');
+  await expect(second).toHaveValue('1');
+  await page.getByRole('button', { name: 'Alumno anterior' }).click();
+  await expect(second).toBeFocused();
+  await expect(second).toHaveValue('8');
+  await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
 
   // Archivar y restaurar: no se pierde nada.
   await table(page).getByRole('button', { name: 'Acosta, Ana' }).click();

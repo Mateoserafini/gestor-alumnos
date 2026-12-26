@@ -1,6 +1,11 @@
 import { defineConfig, devices } from '@playwright/test';
 import { TEST_DATABASE_URL } from '../server/src/test/database-url';
 
+// Puertos propios: un `pnpm dev` abierto (3001 y 5174) sigue andando mientras corren.
+const CLIENT_PORT = process.env.CLIENT_PORT || '5274';
+const API_PORT = process.env.API_PORT || '3101';
+const CLIENT_URL = `http://localhost:${CLIENT_PORT}`;
+
 export default defineConfig({
   testDir: '.',
   // Corre con los servidores ya levantados y la base de pruebas migrada.
@@ -10,7 +15,7 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   use: {
-    baseURL: 'http://localhost:5174',
+    baseURL: CLIENT_URL,
     trace: 'retain-on-failure',
   },
   projects: [
@@ -23,17 +28,17 @@ export default defineConfig({
       use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } },
     },
   ],
-  // reuseExistingServer en false: un `pnpm dev` abierto usa gestor_dev y las pruebas no pueden
-  // escribir ahí. Si los puertos están ocupados, Playwright avisa y no corre.
+  // reuseExistingServer en false: un servidor ya abierto puede estar usando gestor_dev y las
+  // pruebas no pueden escribir ahí. Si los puertos están ocupados, Playwright avisa y no corre.
   webServer: [
     {
       command: 'pnpm --filter server db:migrate:test && pnpm --filter server exec tsx src/main.ts',
-      url: 'http://localhost:3001/api/v1/health',
+      url: `http://localhost:${API_PORT}/api/v1/health`,
       env: {
         NODE_ENV: 'development',
-        PORT: '3001',
+        PORT: API_PORT,
         DATABASE_URL: TEST_DATABASE_URL,
-        CORS_ALLOWED_ORIGINS: 'http://localhost:5174',
+        CORS_ALLOWED_ORIGINS: CLIENT_URL,
       },
       reuseExistingServer: false,
       cwd: '..',
@@ -41,7 +46,8 @@ export default defineConfig({
     {
       // Vite permite un solo `dev` por proyecto; las pruebas tienen su puerto y conviven con otro.
       command: 'pnpm --filter client dev --bypass-lock',
-      url: 'http://localhost:5174',
+      url: CLIENT_URL,
+      env: { CLIENT_PORT, API_PORT },
       reuseExistingServer: false,
       cwd: '..',
     },

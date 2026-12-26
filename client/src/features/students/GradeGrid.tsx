@@ -1,7 +1,7 @@
 import { ATTEMPTS, MAX_SCORE, MIN_SCORE, type Attempt } from '@gestora/shared/grades';
 import type { Student } from '@gestora/shared/students';
-import { Check, CircleAlert, LoaderCircle } from 'lucide-react';
-import { Fragment, useId, useRef, type KeyboardEvent } from 'react';
+import { Check, CircleAlert, Ellipsis, LoaderCircle } from 'lucide-react';
+import { Fragment, useEffect, useId, useRef, type KeyboardEvent } from 'react';
 import { Button } from '../../core/components/Button';
 import { CONTROL_CLASS } from '../../core/components/Field';
 import { GradeBadge } from '../../core/components/GradeBadge';
@@ -43,6 +43,14 @@ const MOVES: Record<string, [number, number]> = {
   Enter: [1, 0],
 };
 
+/** El aviso de un fallo aparece debajo de su fila: que no quede tapado por el pie del panel. */
+const reveal = (node: HTMLElement | null) => {
+  node?.scrollIntoView?.({ block: 'nearest' });
+};
+
+/** Re Pág y Av Pág: el mismo casillero del alumno anterior o siguiente. */
+const STEPS: Record<string, -1 | 1> = { PageUp: -1, PageDown: 1 };
+
 /**
  * Un casillero. Es un `<select>` nativo (en el teléfono abre la lista del sistema) al que se le
  * puede escribir: el número, A para ausente y Suprimir para vaciar.
@@ -54,7 +62,11 @@ function GradeCell({
   status,
   optional,
   onCommit,
+  onOne,
+  onLeave,
   onMove,
+  onStep,
+  onFocus,
 }: {
   label: string;
   position: string;
@@ -62,10 +74,14 @@ function GradeCell({
   status?: Save['status'];
   optional: boolean;
   onCommit: (value: CellValue) => void;
+  /** Un 1 puede ser el comienzo de un 10: no se guarda todavía. */
+  onOne: () => void;
+  /** Se sale del casillero: lo que esperaba se guarda. */
+  onLeave: () => void;
   onMove: (rows: number, columns: number) => void;
+  onStep: (offset: -1 | 1) => void;
+  onFocus: () => void;
 }) {
-  /** La última tecla fue un 1: un 0 lo convierte en 10. */
-  const typedOne = useRef(false);
   const hintId = useId();
   const showHint = optional && value === null;
 
@@ -73,20 +89,23 @@ function GradeCell({
     // Alt+flecha y Espacio abren la lista.
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     const { key } = event;
-    if (key === 'Shift') return;
-    const afterOne = typedOne.current;
-    typedOne.current = false;
 
     if (/^[0-9]$/.test(key)) {
-      if (key !== '0') onCommit(Number(key));
-      else if (afterOne) onCommit(MAX_SCORE);
-      typedOne.current = key === '1';
+      if (key === '1') onOne();
+      else if (key !== '0') onCommit(Number(key));
+      // Un 0 solo no es una nota; detrás de un 1 que espera, es un 10.
+      else if (status === 'waiting') onCommit(MAX_SCORE);
     } else if (key === 'a' || key === 'A') onCommit('absent');
     else if (key === 'Delete' || key === 'Backspace') onCommit(null);
     else if (MOVES[key]) {
       const [rows, columns] = MOVES[key];
+      onLeave();
       onMove(key === 'Enter' && event.shiftKey ? -rows : rows, columns);
-    } else return;
+    } else if (STEPS[key]) {
+      onLeave();
+      onStep(STEPS[key]);
+      // El navegador cambiaría la nota (y la guardaría) con Inicio y Fin: no hacen nada.
+    } else if (key !== 'Home' && key !== 'End') return;
     event.preventDefault();
   };
 
@@ -101,8 +120,10 @@ function GradeCell({
         value={toText(value)}
         onChange={(event) => onCommit(toValue(event.target.value))}
         onKeyDown={onKeyDown}
-        onBlur={() => (typedOne.current = false)}
-        className={`${CONTROL_CLASS} appearance-none px-1! text-center font-bold tabular-nums [text-align-last:center] aria-invalid:border-2 ${
+        onBlur={onLeave}
+        onFocus={onFocus}
+        // Con mouse alcanza con 36px y entran los ocho núcleos; con el dedo, 44px.
+        className={`${CONTROL_CLASS} pointer-fine:min-h-9 appearance-none px-1! text-center font-bold tabular-nums [text-align-last:center] aria-invalid:border-2 ${
           showHint ? 'border-dashed border-rule!' : ''
         }`}
       >
@@ -124,6 +145,7 @@ function GradeCell({
       )}
       {status && (
         <span aria-hidden className="pointer-events-none absolute top-0.5 right-0.5">
+          {status === 'waiting' && <Ellipsis className="size-3.5 text-muted" />}
           {status === 'saving' && (
             <LoaderCircle className="size-3.5 animate-spin text-muted motion-reduce:animate-none" />
           )}
@@ -136,12 +158,26 @@ function GradeCell({
 }
 
 /** Las notas de un alumno, casillero por casillero; cada uno se guarda solo. */
-export function GradeGrid({ student, readOnly }: { student: Student; readOnly: boolean }) {
+export function GradeGrid({
+  student,
+  readOnly,
+  onStep,
+  onCellFocus,
+}: {
+  student: Student;
+  readOnly: boolean;
+  onStep: (offset: -1 | 1) => void;
+  /** `fila-columna` del casillero donde está el foco. */
+  onCellFocus: (position: string) => void;
+}) {
   const store = useGradeStore();
   const saves = useSaves().filter((save) => save.studentId === student.id);
   const byKey = new Map(saves.map((save) => [save.key, save]));
   const failed = saves.filter((save) => save.status === 'failed');
   const saving = saves.some((save) => save.status === 'saving');
+  const waiting = saves.some((save) => save.status === 'waiting');
+  // Al cerrar el panel o pasar de alumno, un 1 que esperaba se guarda.
+  useEffect(() => () => store.flushStudent(student.id), [store, student.id]);
   const table = useRef<HTMLTableElement>(null);
   const captionId = useId();
 
@@ -150,23 +186,27 @@ export function GradeGrid({ student, readOnly }: { student: Student; readOnly: b
 
   return (
     <section aria-labelledby={captionId}>
-      <h3 id={captionId} className="text-base font-bold">
-        Notas por núcleo
-      </h3>
-      {!readOnly && (
-        <p className="text-xs text-muted max-lg:hidden">
-          Escribí la nota, A para ausente y Suprimir para borrar. Enter baja, Tab sigue al costado.
-        </p>
-      )}
-      {!readOnly && (
-        <div className="flex min-h-7 flex-wrap items-center gap-x-3 text-sm">
-          <p role="status" className={failed.length ? 'font-semibold text-fail' : 'text-muted'}>
+      <div className="mb-2 flex min-h-7 flex-wrap items-center justify-between gap-x-3">
+        <h3 id={captionId} className="text-base font-bold">
+          Notas por núcleo
+        </h3>
+        {!readOnly && (
+          <p
+            role="status"
+            className={`text-sm ${failed.length ? 'font-semibold text-fail' : 'text-muted'}`}
+          >
             {saving
               ? 'Guardando…'
               : failed.length
                 ? `${unsavedText(failed.length)}.`
-                : 'Las notas se guardan solas.'}
+                : waiting
+                  ? 'Todavía sin guardar…'
+                  : 'Las notas se guardan solas.'}
           </p>
+        )}
+      </div>
+      {!readOnly && (
+        <div className="flex flex-wrap items-center text-sm has-[button]:mb-2">
           {failed.length > 1 && (
             <Button variant="quiet" onClick={() => failed.forEach((save) => store.retry(save.key))}>
               Reintentar todas
@@ -191,7 +231,7 @@ export function GradeGrid({ student, readOnly }: { student: Student; readOnly: b
           {student.nuclei.map((nucleus, row) => (
             <Fragment key={nucleus.nucleus}>
               <tr className="border-t border-rule">
-                <th scope="row" className="py-1 text-left">
+                <th scope="row" className="py-0.5 text-left">
                   <span className="flex items-center gap-1.5">
                     <span className="w-5 text-right text-sm font-bold tabular-nums">
                       {nucleus.nucleus}
@@ -213,11 +253,11 @@ export function GradeGrid({ student, readOnly }: { student: Student; readOnly: b
                   // marca: ahí va únicamente lo guardado.
                   const value = save && !readOnly ? save.value : stored;
                   return (
-                    <td key={attempt} className="px-0.5 py-1 text-center">
+                    <td key={attempt} className="px-0.5 py-0.5 text-center">
                       {readOnly ? (
-                        <span className="flex min-h-11 items-center justify-center text-base tabular-nums">
+                        <span className="flex min-h-11 items-center justify-center text-base tabular-nums pointer-fine:min-h-9">
                           {value === null ? (
-                            <span className="sr-only">Sin nota</span>
+                            <GradeBadge grade={{ status: 'none' }} />
                           ) : value === 'absent' ? (
                             'Ausente'
                           ) : (
@@ -232,7 +272,11 @@ export function GradeGrid({ student, readOnly }: { student: Student; readOnly: b
                           status={save?.status}
                           optional={attempt !== 'exam' && nucleus.final.status === 'passed'}
                           onCommit={(next) => store.save(ref, next, stored)}
+                          onOne={() => store.hold(ref, stored)}
+                          onLeave={() => store.flush(cellKey(ref))}
                           onMove={(rows, columns) => move(row + rows, column + columns)}
+                          onStep={onStep}
+                          onFocus={() => onCellFocus(`${row}-${column}`)}
                         />
                       )}
                     </td>
@@ -244,7 +288,7 @@ export function GradeGrid({ student, readOnly }: { student: Student; readOnly: b
                 .map((save) => (
                   <tr key={save.key}>
                     <td colSpan={ATTEMPTS.length + 1} className="pb-2">
-                      <div role="alert" className="rounded-field bg-fail-soft px-3 py-2 text-sm">
+                      <div ref={reveal} role="alert" className="rounded-field bg-fail-soft px-3 py-2 text-sm">
                         <p className="font-semibold text-fail">
                           No se guardó {WITH_ARTICLE[save.attempt]} del núcleo {save.nucleus}.{' '}
                           {save.error}
@@ -267,6 +311,13 @@ export function GradeGrid({ student, readOnly }: { student: Student; readOnly: b
           ))}
         </tbody>
       </table>
+      {/* Debajo de la tabla: arriba apretaba los encabezados. */}
+      {!readOnly && (
+        <p className="mt-3 text-xs text-muted max-lg:hidden">
+          Escribí la nota, A para ausente y Suprimir para borrar. Enter baja, Tab sigue al costado.
+          Av Pág y Re Pág pasan al alumno siguiente o anterior en el mismo casillero.
+        </p>
+      )}
     </section>
   );
 }

@@ -478,3 +478,27 @@ describe('pantalla del curso', () => {
     expect(screen.queryByText(/Este curso está archivado/)).toBeNull();
   });
 });
+
+describe('direcciones y títulos', () => {
+  it('una dirección que no existe lo dice y deja volver', async () => {
+    const { user } = setup({}, '/no-existe');
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'No encontramos esa página' }),
+    ).toBeInTheDocument();
+    expect(document.title).toBe('No encontramos esa página - Gestora de Alumnos');
+    await user.click(screen.getByRole('link', { name: 'Volver a tus cursos' }));
+    expect(location()).toBe('/');
+    expect(await screen.findByRole('heading', { name: 'Tus cursos' })).toBeInTheDocument();
+  });
+
+  it('cada pantalla tiene su título', async () => {
+    const { user } = setup();
+    await screen.findByRole('link', { name: /3° B/ });
+    expect(document.title).toBe('Tus cursos - Gestora de Alumnos');
+    await user.click(screen.getByRole('link', { name: 'Cursos archivados' }));
+    await waitFor(() => expect(document.title).toBe('Cursos archivados - Gestora de Alumnos'));
+    await user.click(screen.getByRole('link', { name: 'Tus cursos' }));
+    await user.click(await screen.findByRole('link', { name: /3° B/ }));
+    await waitFor(() => expect(document.title).toBe('3° B Matemática - Gestora de Alumnos'));
+  });
+});

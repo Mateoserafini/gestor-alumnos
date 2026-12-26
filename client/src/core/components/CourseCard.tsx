@@ -20,8 +20,8 @@ const studentsLabel = (count: number) =>
   count === 0 ? 'Sin alumnos' : `${count} ${count === 1 ? 'alumno' : 'alumnos'}`;
 
 /**
- * El dibujo de la carpeta. `compact` es la vista previa del formulario. Los textos muy largos se
- * recortan a la vista (enteros se leen en la pantalla del curso).
+ * El dibujo de la carpeta. `compact` es la vista previa del formulario, que recorta los textos muy
+ * largos; en la carpeta del panel se leen enteros y la tarjeta crece.
  */
 export function CourseFolder({
   school,
@@ -46,8 +46,9 @@ export function CourseFolder({
       >
         <span className="flex items-start justify-between gap-3">
           <span
+            // Un nombre largo baja a 23px: a 36px las palabras se partirían al medio.
             className={`min-w-0 font-bold tabular-nums ${
-              compact ? 'line-clamp-2 text-2xl' : 'line-clamp-3 text-3xl'
+              compact ? 'line-clamp-2 text-2xl' : gradeDivision.length > 16 ? 'text-xl' : 'text-3xl'
             }`}
           >
             {gradeDivision}
@@ -59,13 +60,13 @@ export function CourseFolder({
             className={
               compact
                 ? 'line-clamp-1 shrink-0 font-semibold'
-                : 'mt-2 line-clamp-2 shrink-0 text-lg font-semibold'
+                : 'mt-2 shrink-0 text-lg font-semibold'
             }
           >
             {subject}
           </span>
         )}
-        <span className={`shrink-0 text-sm ${compact ? 'line-clamp-1' : 'line-clamp-2'}`}>
+        <span className={`shrink-0 text-sm ${compact ? 'line-clamp-1' : ''}`}>
           {school}
         </span>
         <span

@@ -7,15 +7,27 @@ import { TextField } from '../../core/components/TextField';
 import { AuthLayout } from './AuthLayout';
 import { useAuth } from './AuthProvider';
 import { useAuthForm } from './useAuthForm';
+import { useTitle } from '../../core/navigation/useTitle';
 
 export function LoginPage() {
-  const { login } = useAuth();
+  useTitle('Entrá a tu cuenta');
+  const { login, state: auth } = useAuth();
+  const expired = auth.status === 'anonymous' ? auth.expired : undefined;
   const { state } = useLocation();
   const { errors, formError, pending, formProps } = useAuthForm(loginInputSchema, login);
 
   return (
     <AuthLayout>
       <h2 className="mb-5 text-xl font-bold">Entrá a tu cuenta</h2>
+      {expired && (
+        <div className="mb-5">
+          <Notice>
+            {expired.unsaved
+              ? 'Tu sesión venció. Quedaron notas sin guardar: cuando entres, revisalas y volvé a cargarlas.'
+              : 'Tu sesión venció. Entrá de nuevo para seguir.'}
+          </Notice>
+        </div>
+      )}
       <form className="flex flex-col gap-4" {...formProps}>
         <TextField
           id="email"

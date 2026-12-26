@@ -22,7 +22,8 @@ export type AuthState =
   | { status: 'loading' }
   /** No se pudo saber si hay sesión (429, 5xx o sin red): se ofrece reintentar. */
   | { status: 'unavailable'; message: string }
-  | { status: 'anonymous'; signedOut: boolean }
+  /** `expired`: la sesión que había venció; `unsaved`, si quedaba algo por guardar. */
+  | { status: 'anonymous'; signedOut: boolean; expired?: { unsaved: boolean } }
   | { status: 'authenticated'; user: PublicUser };
 
 interface AuthContextValue {
@@ -34,6 +35,8 @@ interface AuthContextValue {
   /** Si el server no la cierra, lanza el error y la sesión sigue abierta. */
   logout: () => Promise<void>;
   retry: () => void;
+  /** Quien tiene cambios sin mandar lo declara: si la sesión vence, el ingreso lo dice. */
+  watchUnsaved: (hasUnsaved: () => boolean) => () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -49,21 +52,36 @@ export function AuthProvider({
   const [state, setState] = useState<AuthState>({ status: 'loading' });
   const userId = useRef<string | null>(null);
   const channel = useRef<BroadcastChannel | null>(null);
+  const [unsavedChecks] = useState(() => new Set<() => boolean>());
+
+  const watchUnsaved = useCallback(
+    (hasUnsaved: () => boolean) => {
+      unsavedChecks.add(hasUnsaved);
+      return () => void unsavedChecks.delete(hasUnsaved);
+    },
+    [unsavedChecks],
+  );
 
   useEffect(
     () =>
       client.subscribe((event) => {
         const nextId = event.type === 'session' ? event.user.id : null;
+        // Sin una sesión anterior (primera carga) no hay nada que haya vencido. Se mira ya,
+        // antes de que las pantallas se desmonten.
+        const expired =
+          event.type === 'ended' && event.reason === 'expired' && userId.current
+            ? { unsaved: [...unsavedChecks].some((check) => check()) }
+            : undefined;
         // Los datos cacheados son de una sola cuenta.
         if (nextId === null || (userId.current && userId.current !== nextId)) queryClient.clear();
         userId.current = nextId;
         setState(
           event.type === 'session'
             ? { status: 'authenticated', user: event.user }
-            : { status: 'anonymous', signedOut: event.reason === 'logout' },
+            : { status: 'anonymous', signedOut: event.reason === 'logout', expired },
         );
       }),
-    [client, queryClient],
+    [client, queryClient, unsavedChecks],
   );
 
   useEffect(() => {
@@ -104,8 +122,9 @@ export function AuthProvider({
         channel.current?.postMessage('logout');
       },
       retry: restore,
+      watchUnsaved,
     }),
-    [state, client, restore],
+    [state, client, restore, watchUnsaved],
   );
 
   return <AuthContext value={value}>{children}</AuthContext>;

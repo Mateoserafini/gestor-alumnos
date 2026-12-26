@@ -1,4 +1,4 @@
-import { QueryClient } from '@tanstack/react-query';
+import { focusManager, QueryClient } from '@tanstack/react-query';
 import { ApiRequestError } from './client';
 
 /**
@@ -18,6 +18,9 @@ import { ApiRequestError } from './client';
  * Las notas se guardan casillero por casillero: la respuesta se escribe en la caché de alumnos y la
  * invalidación solo relee si hubo un fallo (`features/students/gradeSaves`).
  * La caché entera se borra al cerrar la sesión o cambiar de cuenta (`AuthProvider`).
+ *
+ * Al volver a la pestaña o a la ventana se relee (`focusManager`, abajo): otra pudo cambiar datos.
+ * Lo pendiente o fallido de las notas se sigue mostrando encima de lo releído.
  */
 export const courseKeys = {
   all: ['courses'] as const,
@@ -25,6 +28,17 @@ export const courseKeys = {
   detail: (courseId: string) => ['courses', 'detail', courseId] as const,
   students: (courseId: string) => ['courses', 'detail', courseId, 'students'] as const,
 };
+
+// Por defecto solo se mira `visibilitychange`, que no salta al pasar de una ventana a otra.
+focusManager.setEventListener((onFocus) => {
+  const listener = () => onFocus();
+  window.addEventListener('focus', listener);
+  window.addEventListener('visibilitychange', listener);
+  return () => {
+    window.removeEventListener('focus', listener);
+    window.removeEventListener('visibilitychange', listener);
+  };
+});
 
 const MAX_RETRIES = 2;
 

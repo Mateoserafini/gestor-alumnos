@@ -7,8 +7,10 @@ import { TextField } from '../../core/components/TextField';
 import { AuthLayout } from './AuthLayout';
 import { useAuth } from './AuthProvider';
 import { useAuthForm } from './useAuthForm';
+import { useTitle } from '../../core/navigation/useTitle';
 
 export function RegisterPage() {
+  useTitle('Creá tu cuenta');
   const { register } = useAuth();
   const { state } = useLocation();
   const { errors, formError, pending, formProps } = useAuthForm(registerInputSchema, register);

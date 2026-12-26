@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { createContext, useContext, useState, useSyncExternalStore } from 'react';
+import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { Link, Outlet, useMatch } from 'react-router';
 import { Button } from '../../core/components/Button';
 import { Notice } from '../../core/components/Notice';
@@ -55,15 +55,19 @@ function FailedBanner() {
   );
 }
 
+const hasUnsaved = (saves: ReturnType<GradeStore['snapshot']>) =>
+  [...saves.values()].some((save) => save.status !== 'saved');
+
 /** Las pantallas con sesión, con las notas por guardar compartidas entre ellas. */
 export function GradeSaves() {
-  const { client } = useAuth();
+  const { client, watchUnsaved } = useAuth();
   const queryClient = useQueryClient();
   const [store] = useState(() => createGradeStore(client, queryClient));
   const saves = useSyncExternalStore(store.subscribe, store.snapshot);
+  useEffect(() => watchUnsaved(() => hasUnsaved(store.snapshot())), [store, watchUnsaved]);
 
   useUnsaved({
-    when: [...saves.values()].some((save) => save.status !== 'saved'),
+    when: hasUnsaved(saves),
     // Navegar dentro de la app no las pierde.
     keeps: () => true,
     description: 'Hay notas sin guardar. Si seguís, se pierden.',

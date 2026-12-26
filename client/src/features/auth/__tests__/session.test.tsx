@@ -194,6 +194,32 @@ describe('sesión y rutas', () => {
     expect(queryClient.getQueryData(['courses'])).toBeUndefined();
   });
 
+  it('si la sesión vence en medio del uso, el ingreso lo explica sin hablar de notas', async () => {
+    const { api, handlers } = setup({ '/auth/refresh': () => session() });
+    await screen.findByRole('heading', { name: 'Tus cursos' });
+    handlers['/auth/refresh'] = noSession;
+    handlers['/thing'] = () => failure(401, 'UNAUTHORIZED');
+    await act(async () => {
+      await api.request('/thing', z.unknown()).catch(() => {});
+    });
+    expect(screen.getByText('Tu sesión venció. Entrá de nuevo para seguir.')).toBeInTheDocument();
+    expect(screen.queryByText(/sin guardar/)).toBeNull();
+  });
+
+  it('sin haber tenido sesión, el ingreso no habla de vencimiento', async () => {
+    setup({}, '/login');
+    await screen.findByRole('heading', { name: 'Entrá a tu cuenta' });
+    expect(screen.queryByText(/venció/)).toBeNull();
+  });
+
+  it('al cerrar sesión, el ingreso no habla de vencimiento', async () => {
+    const { user } = setup({ '/auth/refresh': () => session() });
+    await user.click(await screen.findByRole('button', { name: /Ana Inventada/ }));
+    await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    await screen.findByRole('heading', { name: 'Entrá a tu cuenta' });
+    expect(screen.queryByText(/venció/)).toBeNull();
+  });
+
   it('si al renovar aparece otra cuenta, descarta los datos de la anterior', async () => {
     const { api, queryClient, handlers } = setup({ '/auth/refresh': () => session() });
     await screen.findByRole('heading', { name: 'Tus cursos' });

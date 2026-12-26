@@ -12,9 +12,11 @@ import { COURSE_GRID, CoursesLoading, LoadError } from '../features/courses/stat
 import { useArchive } from '../features/courses/useArchive';
 import { useCourseForm } from '../features/courses/useCourseForm';
 import { useNotice } from '../features/courses/useNotice';
+import { useTitle } from '../core/navigation/useTitle';
 
 /** El panel: las carpetas de sus cursos. */
 export function HomePage() {
+  useTitle('Tus cursos');
   const { data: courses, error, refetch } = useCourses();
   const { notify, dismiss, notice } = useNotice();
   const form = useCourseForm(notify, dismiss);

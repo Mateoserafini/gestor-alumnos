@@ -1,6 +1,6 @@
 import { createStudentInputSchema, type Student } from '@gestora/shared/students';
 import { Archive, ArchiveRestore, ChevronLeft, ChevronRight } from 'lucide-react';
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { errorMessage } from '../../core/api/errorMessage';
 import { Button } from '../../core/components/Button';
@@ -134,14 +134,38 @@ export function StudentPanel({
   const elsewhere = saves.filter((save) => save.studentId !== studentId && save.status === 'failed');
   const archiveHintId = useId();
 
-  const step = (offset: -1 | 1, label: string) => {
+  const content = useRef<HTMLDivElement>(null);
+  /** El último casillero donde estuvo: al pasar de alumno, el foco vuelve ahí. */
+  const lastCell = useRef<string>(undefined);
+  const goingTo = useRef<string>(undefined);
+  const go = (offset: -1 | 1) => {
     const next = list?.[index + offset];
+    if (!next) return;
+    goingTo.current = next.id;
+    onGo(next.id);
+  };
+
+  useEffect(() => {
+    if (goingTo.current !== studentId) return;
+    goingTo.current = undefined;
+    const cell =
+      lastCell.current &&
+      content.current?.querySelector<HTMLElement>(`[data-cell="${lastCell.current}"]`);
+    if (cell) return cell.focus();
+    // El botón que se usó puede haber quedado deshabilitado: el foco sigue en el panel.
+    const active = document.activeElement;
+    if (active === document.body || active?.matches(':disabled')) {
+      content.current?.closest<HTMLElement>('[role="dialog"]')?.focus();
+    }
+  }, [studentId]);
+
+  const step = (offset: -1 | 1, label: string) => {
     return (
       <Button
         variant="secondary"
         aria-label={label}
-        disabled={!next}
-        onClick={() => next && onGo(next.id)}
+        disabled={!list?.[index + offset]}
+        onClick={() => go(offset)}
         className="flex-1"
       >
         {offset < 0 && <ChevronLeft aria-hidden className="size-4" />}
@@ -160,7 +184,13 @@ export function StudentPanel({
         student && (
           <>
             {step(-1, 'Alumno anterior')}
-            <p className="flex shrink-0 items-center px-1 text-sm text-muted tabular-nums">
+            <p
+              aria-live="polite"
+              aria-atomic="true"
+              className="flex shrink-0 items-center px-1 text-sm text-muted tabular-nums"
+            >
+              {/* Con el foco en una nota, así se sabe a quién se pasó. */}
+              <span className="sr-only">{studentName(student)}, </span>
               {index + 1} de {list!.length}
             </p>
             {step(1, 'Alumno siguiente')}
@@ -183,7 +213,7 @@ export function StudentPanel({
           </>
         )
       ) : (
-        <div className="flex flex-col gap-5 wrap-anywhere">
+        <div ref={content} className="flex flex-col gap-5 wrap-anywhere">
           {courseArchived ? (
             <div className="flex flex-col items-start gap-2">
               <Notice>El curso está archivado: se puede ver, pero no modificar.</Notice>
@@ -214,7 +244,13 @@ export function StudentPanel({
             </Notice>
           )}
           {!readOnly && <NameForm key={`name-${student.id}`} student={student} onSaved={onNameSaved} />}
-          <GradeGrid key={`grades-${student.id}`} student={student} readOnly={readOnly} />
+          <GradeGrid
+            key={`grades-${student.id}`}
+            student={student}
+            readOnly={readOnly}
+            onStep={go}
+            onCellFocus={(position) => (lastCell.current = position)}
+          />
           {!readOnly && (
             <div className="flex flex-col items-start border-t border-rule pt-3">
               <Button

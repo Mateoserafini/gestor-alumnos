@@ -9,8 +9,10 @@ import { useCourses } from './queries';
 import { COURSE_GRID, CoursesLoading, LoadError } from './states';
 import { useArchive } from './useArchive';
 import { useNotice } from './useNotice';
+import { useTitle } from '../../core/navigation/useTitle';
 
 export function ArchivedPage() {
+  useTitle('Cursos archivados');
   const { data: courses, error, refetch } = useCourses({ archived: true });
   const { notify, notice } = useNotice();
   const archive = useArchive(notify);

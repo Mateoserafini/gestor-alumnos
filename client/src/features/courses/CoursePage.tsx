@@ -18,6 +18,7 @@ import { LoadError } from './states';
 import { useArchive } from './useArchive';
 import { useCourseForm } from './useCourseForm';
 import { useNotice } from './useNotice';
+import { useTitle } from '../../core/navigation/useTitle';
 
 export function CoursePage() {
   const { courseId = '' } = useParams();
@@ -32,6 +33,7 @@ const details = ({ school, shift, schoolYear, passingScore }: Course) =>
 
 function CourseScreen({ courseId }: { courseId: string }) {
   const { data: course, error, refetch } = useCourse(courseId);
+  useTitle(course && courseName(course));
   const { notify, dismiss, notice } = useNotice();
   const form = useCourseForm(notify, dismiss);
   const archive = useArchive(notify);
@@ -48,6 +50,7 @@ function CourseScreen({ courseId }: { courseId: string }) {
     return (
       <EmptyState
         icon={FolderSearch}
+        heading="h2"
         title="No encontramos ese curso"
         action={
           <Link
@@ -105,8 +108,11 @@ function CourseScreen({ courseId }: { courseId: string }) {
             <p className="text-sm text-muted">{details(course)}</p>
           </div>
           {!archived && (
-            <div className="flex flex-wrap gap-2">
-              {students.addButton}
+            // En el teléfono: agregar a lo ancho y las otras dos abajo, a la mitad.
+            <div className="flex flex-wrap gap-2 max-sm:grid max-sm:w-full max-sm:grid-cols-2">
+              {students.addButton && (
+                <div className="flex max-sm:col-span-2 *:flex-1">{students.addButton}</div>
+              )}
               <Button
                 variant="secondary"
                 icon={Pencil}

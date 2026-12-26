@@ -1,10 +1,34 @@
 import type { FinalGrade } from '@gestora/shared/grades';
 import type { Student } from '@gestora/shared/students';
 import { CircleAlert } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { GradeBadge } from '../../core/components/GradeBadge';
 import { useSaves } from './gradeSaves';
 import { studentName } from './queries';
+
+/** Si quedan columnas sin ver a los costados de la tabla. */
+function useHiddenColumns(scroller: RefObject<HTMLDivElement | null>, columns: number) {
+  const [hidden, setHidden] = useState({ left: false, right: false });
+  const measure = () => {
+    const node = scroller.current;
+    if (!node) return;
+    const left = node.scrollLeft > 1;
+    const right = node.scrollLeft + node.clientWidth < node.scrollWidth - 1;
+    setHidden((last) => (last.left === left && last.right === right ? last : { left, right }));
+  };
+
+  // Se mide antes de pintar, para que el aviso no aparezca de un salto.
+  useLayoutEffect(() => {
+    measure();
+    const node = scroller.current;
+    if (!node || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [columns]);
+
+  return { hidden, measure };
+}
 
 /** La lista del curso: la final de cada núcleo. En el teléfono, una ficha por alumno. */
 export function StudentTable({
@@ -23,6 +47,9 @@ export function StudentTable({
       .map((save) => save.studentId),
   );
   const body = useRef<HTMLTableSectionElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const { hidden, measure } = useHiddenColumns(scroller, nuclei.length);
+  const overflowing = hidden.left || hidden.right;
 
   // Al pasar de alumno desde el panel, su fila queda a la vista.
   useEffect(() => {
@@ -32,8 +59,25 @@ export function StudentTable({
   }, [selectedId]);
 
   return (
-    <div className="relative md:max-h-[max(28rem,calc(100dvh-10rem))] md:overflow-auto md:rounded-card md:bg-sheet md:shadow-sheet">
-      <table className="w-full border-separate border-spacing-0 max-md:block">
+    <>
+      {overflowing && (
+        <p className="mb-2 text-sm text-muted">
+          Hay {nuclei.length} núcleos: desplazá la tabla hacia el costado para ver los demás.
+        </p>
+      )}
+      <div className="relative">
+        <div
+          ref={scroller}
+          onScroll={measure}
+          // Con el teclado también se tiene que poder desplazar.
+          {...(overflowing && {
+            role: 'region',
+            'aria-label': 'Lista de alumnos, se desplaza de costado',
+            tabIndex: 0,
+          })}
+          className="relative md:max-h-[max(28rem,calc(100dvh-10rem))] md:overflow-auto md:rounded-card md:bg-sheet md:shadow-sheet"
+        >
+          <table className="w-full border-separate border-spacing-0 max-md:block">
         <caption className="sr-only">Nota final de cada núcleo por alumno</caption>
         <thead className="max-md:sr-only md:sticky md:top-0 md:z-20">
           <tr>
@@ -47,7 +91,8 @@ export function StudentTable({
             <th
               scope="colgroup"
               colSpan={nuclei.length}
-              className="bg-sheet px-1 pt-3 text-sm font-semibold text-muted"
+              // Centrado sobre muchas columnas quedaría fuera de la vista.
+              className={`bg-sheet px-1 pt-3 text-sm font-semibold text-muted ${overflowing ? 'text-left' : ''}`}
             >
               Nota final por núcleo
             </th>
@@ -77,7 +122,9 @@ export function StudentTable({
               >
                 <th
                   scope="row"
-                  className={`sticky left-0 z-10 py-1 pr-2 pl-2 text-left font-normal max-md:static max-md:col-span-4 max-md:p-0 ${cell}`}
+                  className={`sticky left-0 z-10 py-1 pr-2 pl-2 text-left font-normal max-md:static max-md:col-span-4 max-md:p-0 ${cell} ${
+                    hidden.left ? 'md:shadow-[8px_0_8px_-8px_var(--edge)]' : ''
+                  }`}
                 >
                   <button
                     type="button"
@@ -111,8 +158,17 @@ export function StudentTable({
             );
           })}
         </tbody>
-      </table>
-    </div>
+          </table>
+        </div>
+        {/* La sombra del borde: por ahí sigue. */}
+        {hidden.right && (
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-y-0 right-0 z-30 w-12 rounded-r-card bg-linear-to-l from-edge/45 to-transparent max-md:hidden"
+          />
+        )}
+      </div>
+    </>
   );
 }
 

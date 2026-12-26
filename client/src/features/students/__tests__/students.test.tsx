@@ -8,7 +8,7 @@ import { useLocation, useNavigate } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../../app/AppRoutes';
 import { createQueryClient } from '../../../core/api/query';
-import { deferred, failure, fakeApi, json, session } from '../../../test/fakeApi';
+import { deferred, failure, fakeApi, json, noSession, session } from '../../../test/fakeApi';
 import { TestRouter } from '../../../test/TestRouter';
 import { AuthProvider } from '../../auth/AuthProvider';
 
@@ -79,6 +79,7 @@ const one = (student: Row, status = 200) =>
   json(status, { data: { student: toStudent(student) } });
 const sentBody = (init: RequestInit) => JSON.parse(String(init.body)) as Record<string, never>;
 
+type User = ReturnType<typeof userEvent.setup>;
 type Intercept = (path: string, init: RequestInit) => Response | Promise<Response> | undefined;
 
 function Probe() {
@@ -472,6 +473,245 @@ describe('carga de notas con el teclado', () => {
   });
 });
 
+describe('cargar la misma evaluación a todo el curso', () => {
+  const RECUP = 'Núcleo 2, recuperatorio 1';
+  async function open() {
+    const app = setup({ path: studentPath(ANA) });
+    await findPanel();
+    return app;
+  }
+
+  it('Av Pág y Re Pág pasan de alumno en el mismo casillero, sin cambiar notas', async () => {
+    const { user, calls } = await open();
+    await user.click(cell(RECUP));
+    await user.keyboard('{PageDown}');
+    expect(location()).toBe(studentPath(BRUNO));
+    expect(cell(RECUP)).toHaveFocus();
+    expect(cell(RECUP)).toHaveValue('');
+    // En el último no hay adónde ir: se queda como está.
+    await user.keyboard('{PageDown}');
+    expect(location()).toBe(studentPath(BRUNO));
+    expect(cell(RECUP)).toHaveFocus();
+    await user.keyboard('{PageUp}');
+    expect(location()).toBe(studentPath(ANA));
+    expect(cell(RECUP)).toHaveFocus();
+    await user.keyboard('{PageUp}');
+    expect(location()).toBe(studentPath(ANA));
+    for (const id of [ANA, BRUNO]) expect(calls(gradePath(id, 2, 'makeup_1'))).toEqual([]);
+  });
+
+  it('con un nombre sin guardar, Av Pág pregunta antes de pasar de alumno', async () => {
+    const { user } = await open();
+    await user.type(screen.getByLabelText('Nombre', { selector: 'input' }), 'x');
+    await user.click(cell(RECUP));
+    await user.keyboard('{PageDown}');
+    await user.click(within(discardDialog()!).getByRole('button', { name: 'Cancelar' }));
+    expect(location()).toBe(studentPath(ANA));
+  });
+
+  it('Siguiente y Anterior dejan el foco en el mismo casillero', async () => {
+    const { user } = await open();
+    await user.click(cell(RECUP));
+    await user.click(screen.getByRole('button', { name: 'Alumno siguiente' }));
+    expect(location()).toBe(studentPath(BRUNO));
+    expect(cell(RECUP)).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Alumno anterior' }));
+    expect(cell(RECUP)).toHaveFocus();
+  });
+
+  it('sin haber pasado por las notas, el foco no se pierde al llegar al último', async () => {
+    const { user } = await open();
+    await user.click(screen.getByRole('button', { name: 'Alumno siguiente' }));
+    expect(panel(/Benítez/)).toHaveFocus();
+  });
+
+  it('dice a qué alumno se pasó y explica el atajo', async () => {
+    const { user } = await open();
+    const position = () => within(panel(/ de |,/)).getByText(/1 de 2|2 de 2/);
+    expect(position()).toHaveTextContent('Acosta, Ana, 1 de 2');
+    expect(position()).toHaveAttribute('aria-live', 'polite');
+    expect(screen.getByText(/Av Pág y Re Pág/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Alumno siguiente' }));
+    expect(position()).toHaveTextContent('Benítez, Bruno, 2 de 2');
+  });
+
+  it('Inicio y Fin no cambian ni borran la nota', async () => {
+    const { user, writes } = await open();
+    await user.click(cell(EXAM));
+    for (const key of ['{Home}', '{End}']) {
+      // `fireEvent` devuelve false si se frenó lo que haría el navegador con el <select>.
+      expect(fireEvent.keyDown(cell(EXAM), { key: key.slice(1, -1) })).toBe(false);
+      await user.keyboard(key);
+    }
+    expect(cell(EXAM)).toHaveValue('8');
+    expect(writes(gradePath(ANA))).toEqual([]);
+  });
+});
+
+describe('lista con muchos núcleos', () => {
+  const sizes = (scrollWidth: number, clientWidth: number) => {
+    Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
+      configurable: true,
+      get: () => scrollWidth,
+    });
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get: () => clientWidth,
+    });
+  };
+  afterEach(() => {
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollWidth');
+    Reflect.deleteProperty(HTMLElement.prototype, 'clientWidth');
+  });
+
+  it('si no entran, lo dice y la tabla se puede desplazar con el teclado', async () => {
+    sizes(1400, 800);
+    setup();
+    await screen.findByRole('button', { name: 'Acosta, Ana' });
+    expect(screen.getByText(/Hay 3 núcleos: desplazá la tabla/)).toBeInTheDocument();
+    const region = screen.getByRole('region', { name: /se desplaza de costado/ });
+    expect(region).toHaveAttribute('tabindex', '0');
+    expect(region).toContainElement(table());
+  });
+
+  it('si entran, no agrega nada', async () => {
+    sizes(800, 800);
+    setup();
+    await screen.findByRole('button', { name: 'Acosta, Ana' });
+    expect(screen.queryByText(/desplazá la tabla/)).toBeNull();
+    expect(screen.queryByRole('region', { name: /se desplaza/ })).toBeNull();
+  });
+});
+
+describe('un 1 que puede ser un 10', () => {
+  const path = gradePath(ANA, 1, 'makeup_1');
+  const WAIT = { timeout: 3000 };
+  async function open() {
+    const app = setup({ path: studentPath(ANA) });
+    await findPanel();
+    await app.user.click(cell(MAKEUP));
+    return app;
+  }
+  /** Más que la espera del segundo dígito. */
+  const later = () => act(() => new Promise((done) => setTimeout(done, 1300)));
+
+  it('manda solo el 10; si falla y se descarta, no queda un 1', async () => {
+    const { user, control, writes, students } = await open();
+    control.intercept = (route) => (route === path ? offline() : undefined);
+    await user.keyboard('10');
+    const alert = await within(panel()).findByRole('alert');
+    await later();
+    expect(writes(path)).toEqual(['{"score":10}']);
+    await user.click(within(alert).getByRole('button', { name: 'Descartar' }));
+    expect(cell(MAKEUP)).toHaveValue('');
+    expect(writes(path)).toEqual(['{"score":10}']);
+    expect(students[0]!.cells['1/makeup_1']).toBeUndefined();
+  });
+
+  it('un 1 solo se guarda al rato; mientras tanto se ve sin guardar y protege la salida', async () => {
+    const { user, writes } = await open();
+    await user.keyboard('1');
+    expect(cell(MAKEUP)).toHaveValue('1');
+    expect(cell(MAKEUP)).toHaveAttribute('data-state', 'waiting');
+    expect(within(panel()).getByText('Todavía sin guardar…')).toBeInTheDocument();
+    expect(unload()).toBe(true);
+    expect(writes(path)).toEqual([]);
+    await waitFor(() => expect(cell(MAKEUP)).toHaveAttribute('data-state', 'saved'), WAIT);
+    expect(writes(path)).toEqual(['{"score":1}']);
+    // Ya guardado el 1, un 0 suelto no hace nada.
+    await user.keyboard('0');
+    await later();
+    expect(cell(MAKEUP)).toHaveValue('1');
+    expect(writes(path)).toEqual(['{"score":1}']);
+  });
+
+  it.each([
+    ['Enter', (user: User) => user.keyboard('{Enter}')],
+    ['Tab', (user: User) => user.tab()],
+    ['una flecha', (user: User) => user.keyboard('{ArrowRight}')],
+    ['una flecha contra el borde', (user: User) => user.keyboard('{ArrowUp}')],
+    ['salir del casillero', () => act(async () => cell(MAKEUP).blur())],
+    ['Av Pág', (user: User) => user.keyboard('{PageDown}')],
+    // Sin mover el foco: lo guarda el casillero al desmontarse.
+    ['pasar de alumno', () => act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Alumno siguiente' })))],
+    ['cerrar el panel', () => act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Cerrar' })))],
+    ['Esc', (user: User) => user.keyboard('{Escape}')],
+  ])('%s guarda enseguida el 1 que esperaba', async (_name, trigger) => {
+    const { user, writes } = await open();
+    await user.keyboard('1');
+    await trigger(user);
+    expect(writes(path)).toEqual(['{"score":1}']);
+    await later();
+    expect(writes(path)).toEqual(['{"score":1}']);
+  });
+
+  it.each([
+    ['otro número', '7', ['{"score":7}'], '7'],
+    ['A', 'a', ['{"absent":true}'], 'absent'],
+    ['Suprimir', '{Delete}', [], ''],
+  ])('después del 1, %s vale como siempre', async (_name, keys, sent, value) => {
+    const { user, writes } = await open();
+    await user.keyboard(`1${keys}`);
+    await later();
+    expect(cell(MAKEUP)).toHaveValue(value);
+    expect(writes(path)).toEqual(sent);
+  });
+
+  it('con un guardado del mismo casillero en camino, el 1 sale después', async () => {
+    const { user, control, writes } = await open();
+    const first = deferred<Response>();
+    control.intercept = (route) => (route === path ? first.promise : undefined);
+    await user.keyboard('51{Enter}');
+    control.intercept = () => undefined;
+    await act(async () => first.resolve(offline()));
+    await waitFor(() => expect(writes(path)).toEqual(['{"score":5}', '{"score":1}']));
+  });
+});
+
+describe('volver a la pestaña', () => {
+  it('relee las notas sin pisar lo que falta guardar', async () => {
+    const { user, control, students } = setup({ path: studentPath(ANA) });
+    await findPanel();
+    const path = gradePath(ANA, 1, 'makeup_1');
+    control.intercept = (route) => (route === path ? offline() : undefined);
+    await user.click(cell(MAKEUP));
+    await user.keyboard('9');
+    await within(panel()).findByRole('alert');
+    // Lo que se cargó desde otra ventana.
+    Object.assign(students[0]!.cells, { '1/exam': 5, '1/makeup_1': 3, '2/exam': 4 });
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(cell(EXAM)).toHaveValue('5'));
+    expect(cell('Núcleo 2, evaluación')).toHaveValue('4');
+    expect(cell(MAKEUP)).toHaveValue('9');
+    expect(cell(MAKEUP)).toHaveAttribute('data-state', 'failed');
+  });
+});
+
+describe('sesión vencida cargando notas', () => {
+  it('el ingreso dice que venció y que quedó algo sin guardar, sin dejar datos en el navegador', async () => {
+    const { user, control, handlers } = setup({ path: studentPath(ANA) });
+    await findPanel();
+    control.intercept = (route) =>
+      route.includes('/grades/') ? failure(401, 'UNAUTHORIZED', 'x') : undefined;
+    handlers['/auth/refresh'] = noSession;
+    handlers['/auth/login'] = () => session();
+    await user.click(cell(MAKEUP));
+    await user.keyboard('9');
+    expect(
+      await screen.findByRole('heading', { name: 'Entrá a tu cuenta' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Tu sesión venció. Quedaron notas sin guardar: cuando entres, revisalas y volvé a cargarlas.',
+    );
+    expect({ ...localStorage, ...sessionStorage }).toEqual({ 'gestora.theme': 'light' });
+    control.intercept = () => undefined;
+    await user.type(screen.getByLabelText('Email'), 'ana@example.com');
+    await user.type(screen.getByLabelText('Contraseña'), 'secreta-123{Enter}');
+    expect(await findPanel()).toBeInTheDocument();
+    expect(location()).toBe(studentPath(ANA));
+  });
+});
+
 describe('estados del guardado', () => {
   async function open() {
     const app = setup({ path: studentPath(ANA) });
@@ -548,6 +788,24 @@ describe('estados del guardado', () => {
     expect(students[0]!.cells['1/makeup_1']).toBe(9);
     expect(within(panel()).getByText('Aprobado, 9')).toBeInTheDocument();
     expect(tableRow('Acosta, Ana')).not.toHaveTextContent('Sin guardar');
+  });
+
+  it('el aviso de un fallo queda a la vista', async () => {
+    const scrollIntoView = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    try {
+      const { user, control } = setup({ path: studentPath(ANA) });
+      await findPanel();
+      control.intercept = (path) => (path.includes('/grades/') ? offline() : undefined);
+      scrollIntoView.mockClear();
+      await user.click(cell(MAKEUP));
+      await user.keyboard('9');
+      const alert = await screen.findByRole('alert');
+      // Comparado a mano: si falla, imprimir los nodos del DOM no termina nunca.
+      expect(scrollIntoView.mock.contexts.some((node) => node === alert)).toBe(true);
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+    }
   });
 
   it('descartar vuelve a lo guardado', async () => {

@@ -1,12 +1,33 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { Route, Routes } from 'react-router';
 import { GuestOnly, RequireAuth } from '../features/auth/guards';
 import { LoginPage } from '../features/auth/LoginPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
-import { ArchivedPage } from '../features/courses/ArchivedPage';
-import { CoursePage } from '../features/courses/CoursePage';
 import { GradeSaves } from '../features/students/gradeSaves';
-import { HomePage } from './HomePage';
+import { NotFoundPage } from './NotFoundPage';
+
+// Cada pantalla de cursos se baja al entrar: el paquete inicial queda por debajo de 500 kB.
+const HomePage = lazy(() => import('./HomePage').then((page) => ({ default: page.HomePage })));
+const ArchivedPage = lazy(() =>
+  import('../features/courses/ArchivedPage').then((page) => ({ default: page.ArchivedPage })),
+);
+const CoursePage = lazy(() =>
+  import('../features/courses/CoursePage').then((page) => ({ default: page.CoursePage })),
+);
+
+/** Cada ruta con su `Suspense` y su `key`: se navega enseguida y se ve que está cargando. */
+const screen = (key: string, page: ReactNode) => (
+  <Suspense
+    key={key}
+    fallback={
+      <p role="status" className="text-muted">
+        Cargando…
+      </p>
+    }
+  >
+    {page}
+  </Suspense>
+);
 
 // Solo en desarrollo: en el build de producción este import desaparece.
 const DesignPage = import.meta.env.DEV ? lazy(() => import('../dev/DesignPage')) : null;
@@ -22,12 +43,13 @@ export function AppRoutes() {
       <Route element={<RequireAuth />}>
         {/* Las notas por guardar sobreviven al cambiar de pantalla. */}
         <Route element={<GradeSaves />}>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/archived" element={<ArchivedPage />} />
-          <Route path="/courses/:courseId" element={<CoursePage />}>
+          <Route path="/" element={screen('home', <HomePage />)} />
+          <Route path="/archived" element={screen('archived', <ArchivedPage />)} />
+          <Route path="/courses/:courseId" element={screen('course', <CoursePage />)}>
             {/* La misma pantalla, con el panel del alumno abierto. */}
             <Route path="students/:studentId" element={null} />
           </Route>
+          <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Route>
       {DesignPage && (
