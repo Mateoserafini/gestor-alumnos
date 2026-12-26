@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+.turbo/
+
+# Test output
+coverage/
+test-results/
+playwright-report/
+
+# Deployment
+.vercel/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Logs
+logs/
+*.log
+
+# OS
+.DS_Store
+
+# Local agent state
+.atl/
+odd/
+
+# Installed agent skills (restore from skills-lock.json)
+.claude/skills/
+.agents/skills/
