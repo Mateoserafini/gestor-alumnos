@@ -1,0 +1,86 @@
+import type { PublicUser } from '@gestora/shared/auth';
+import { ChevronDown, LogOut, UserRound } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { errorMessage } from '../../core/api/errorMessage';
+import { Button } from '../../core/components/Button';
+import { Notice } from '../../core/components/Notice';
+import { useAuth } from './AuthProvider';
+
+export function UserMenu({ user }: { user: PublicUser }) {
+  const { logout } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string>();
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', closeOutside);
+    return () => document.removeEventListener('pointerdown', closeOutside);
+  }, [open]);
+
+  async function signOut() {
+    setError(undefined);
+    setPending(true);
+    try {
+      await logout();
+    } catch (cause) {
+      setError(errorMessage(cause));
+      setPending(false);
+    }
+  }
+
+  return (
+    <div
+      ref={root}
+      className="relative min-w-0"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !open) return;
+        event.stopPropagation();
+        setOpen(false);
+        trigger.current?.focus();
+      }}
+      onBlur={(event) => {
+        const next = event.relatedTarget;
+        if (next && !event.currentTarget.contains(next)) setOpen(false);
+      }}
+    >
+      <Button
+        ref={trigger}
+        variant="quiet"
+        icon={UserRound}
+        aria-expanded={open}
+        aria-controls={open ? panelId : undefined}
+        className="max-w-full"
+        onClick={() => setOpen((value) => !value)}
+      >
+        <span className="max-w-[24ch] truncate max-sm:sr-only">{user.name}</span>
+        <ChevronDown aria-hidden className="size-4 shrink-0" />
+      </Button>
+      {open && (
+        <div
+          id={panelId}
+          className="absolute top-full right-0 z-40 mt-1 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-card bg-sheet p-4 shadow-pop"
+        >
+          <div className="min-w-0 break-words">
+            <p className="font-bold">{user.name}</p>
+            <p className="text-sm text-muted">{user.email}</p>
+          </div>
+          {error && (
+            <Notice tone="error">
+              No se pudo cerrar la sesión. Sigue abierta en este equipo. {error}
+            </Notice>
+          )}
+          <Button variant="secondary" icon={LogOut} loading={pending} onClick={signOut}>
+            Cerrar sesión
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}

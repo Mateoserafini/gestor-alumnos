@@ -37,7 +37,8 @@ export default defineConfig({
       cwd: '..',
     },
     {
-      command: 'pnpm --filter client dev',
+      // Vite permite un solo `dev` por proyecto; las pruebas tienen su puerto y conviven con otro.
+      command: 'pnpm --filter client dev --bypass-lock',
       url: 'http://localhost:5174',
       reuseExistingServer: false,
       cwd: '..',
