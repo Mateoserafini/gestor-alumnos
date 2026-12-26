@@ -6,11 +6,12 @@
 
 ## Qué se hizo
 
-- Se redactaron [`intent.md`](../intent.md), [`spec.md`](../spec.md), [`pendientes.md`](../pendientes.md), el [índice](../README.md) y las reglas en [`CLAUDE.md`](../../CLAUDE.md).
+- Se redactaron [`intent.md`](../intent.md), [`spec.md`](../spec.md), [`pendientes.md`](../pendientes.md), el [índice](../README.md) y las reglas de trabajo en [`CLAUDE.md`](../../CLAUDE.md).
 - Se reescribió el [`README.md`](../../README.md) de la raíz en UTF-8 (antes se veía mal en GitHub).
 - Se creó la rama local `develop` (sin push).
 - Se agregó `.gitignore`.
-- Se eligieron e instalaron por proyecto las 7 skills listadas en [`CLAUDE.md`](../../CLAUDE.md).
+- Se eligieron e instalaron por proyecto 7 skills (tabla en "Skills elegidas").
+- Se recortó [`CLAUDE.md`](../../CLAUDE.md): las reglas de dominio, datos, seguridad y despliegue quedan solo en `intent.md` y `spec.md`.
 - Se registraron las preguntas abiertas P1 a P14, respondiste dos formularios y se aplicaron las respuestas a los documentos (se sumó P15).
 
 ## Decisiones confirmadas (tuyas)
@@ -23,6 +24,7 @@
 - Monorepo con React, Tailwind y TypeScript; base SQL en Neon; Vercel con subdominio propio; pruebas locales con Docker.
 - Ramas `develop`, `production` y `main`.
 - Documentación viva con sesiones y pendientes; uso de skills.
+- `CLAUDE.md` lo más corto posible y sin repetir las fuentes de verdad: ahí va solo lo que la IA no puede saber por otra parte. Dijiste que no supere las 100–150 líneas; se fija **100 como tope**.
 
 ## Respuestas de los formularios (confirmadas)
 
@@ -49,6 +51,18 @@
 **Para que corrijas si hace falta:** en el primer pedido mencionaste colores de alumnos, pero en el formulario no elegiste "color de cada alumno". Quedan **fuera de la v1**.
 
 **Preguntas abiertas:** P7 (fin del ciclo lectivo), P9 y P12.
+
+## Skills elegidas
+
+| Skill | Origen | Para qué |
+| :--- | :--- | :--- |
+| `impeccable` | `pbakaus/impeccable` | Revisar y pulir la UI |
+| `hallmark` | `nutlope/hallmark` | Diseñar y auditar la UI |
+| `vercel-react-best-practices` | `vercel-labs/agent-skills` | React |
+| `typescript-advanced-types` | `wshobson/agents` | TypeScript (Microsoft no publica una oficial) |
+| `tailwind-design-system` | `wshobson/agents` | Tailwind (Tailwind Labs no publica una oficial) |
+| `turborepo` | `vercel/turborepo` | Monorepo, si se adopta Turborepo |
+| `neon-postgres` | `neondatabase/agent-skills` | Base de datos en Neon |
 
 ## Decisiones del asistente (revisables)
 

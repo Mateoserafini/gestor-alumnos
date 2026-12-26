@@ -6,7 +6,7 @@
 | [`spec.md`](./spec.md) | Cómo se construye: stack, datos, API, seguridad, pruebas y despliegue | Cuando cambia una regla o una decisión técnica |
 | [`pendientes.md`](./pendientes.md) | Qué falta: tus tareas, las del asistente, bugs y deuda técnica | En cada sesión |
 | [`sesiones/`](./sesiones/sesion-01.md) | Qué se hizo y decidió en cada sesión | Al cerrar cada sesión |
-| [`CLAUDE.md`](../CLAUDE.md) | Reglas del proyecto para el asistente, ramas, commits y skills | Cuando cambia una regla de trabajo |
+| [`CLAUDE.md`](../CLAUDE.md) | Solo lo que el asistente no puede saber por las otras fuentes: forma de trabajo, ramas, commits y cuidados. Máximo 100 líneas, sin repetir nada | Cuando cambia una regla de trabajo |
 | [`README.md`](../README.md) | Presentación del repositorio | Cuando cambia el estado del proyecto |
 
 ## Sesiones

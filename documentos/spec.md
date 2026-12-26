@@ -14,7 +14,7 @@ Cómo se propone construir lo descripto en [`intent.md`](./intent.md): stack, da
 | Workspaces | pnpm (`client/`, `server/`, `shared/`); Node 26 | Confirmado |
 | Frontend | React 19 + Tailwind CSS + TypeScript `strict` | Confirmado |
 | Build del frontend | Vite | Confirmado |
-| Backend | Express 5, una función stateless en Vercel | Confirmado |
+| Backend | Express 5, una función stateless en Vercel (sin estado en memoria ni cron propios) | Confirmado |
 | Base de datos | SQL en **Neon** (PostgreSQL) | Confirmado |
 | Acceso a datos | Drizzle ORM + migraciones versionadas | Confirmado |
 | Validación | Zod en todos los bordes | Confirmado |
@@ -35,7 +35,7 @@ shared/   esquemas Zod, tipos de la API y cálculo de la nota final (usado por c
 e2e/      pruebas Playwright
 ```
 
-Cada módulo del server separa rutas, controlador, servicio y repositorio. Código e identificadores en inglés; textos de la interfaz en español.
+Cada módulo del server separa rutas, controlador, servicio y repositorio. Código e identificadores en inglés; textos de la interfaz y documentación en español.
 
 ## 3. Modelo de datos
 

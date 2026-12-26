@@ -10,4 +10,4 @@ Aplicación web (PWA) para que una profesora de secundario organice sus cursos y
 - [Especificación técnica](./documentos/spec.md)
 - [Pendientes](./documentos/pendientes.md)
 - [Índice de documentos](./documentos/README.md)
-- [Reglas del proyecto](./CLAUDE.md)
+- [Reglas de trabajo para el asistente](./CLAUDE.md)
