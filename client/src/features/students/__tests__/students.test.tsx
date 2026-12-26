@@ -10,7 +10,7 @@ import { AppRoutes } from '../../../app/AppRoutes';
 import { createQueryClient } from '../../../core/api/query';
 import { deferred, failure, fakeApi, json, noSession, session } from '../../../test/fakeApi';
 import { TestRouter } from '../../../test/TestRouter';
-import { AuthProvider } from '../../auth/AuthProvider';
+import { AuthProvider, SESSION_CHANNEL } from '../../auth/AuthProvider';
 
 // Todo inventado.
 const COURSE_ID = '9c2f0a3e-1b7d-4c55-8e0a-2d9f6b1a4c01';
@@ -772,6 +772,171 @@ describe('sesión vencida cargando notas', () => {
     await user.type(screen.getByLabelText('Contraseña'), 'secreta-123{Enter}');
     expect(await findPanel()).toBeInTheDocument();
     expect(location()).toBe(studentPath(ANA));
+  });
+});
+
+/**
+ * Teclas sin pintar entre una y otra, cada una al que tiene el foco en ese momento: lo que pasa
+ * cuando se escribe más rápido de lo que la pantalla se actualiza.
+ */
+const burst = (...keys: string[]) =>
+  act(async () => {
+    for (const key of keys) fireEvent.keyDown(document.activeElement!, { key });
+  });
+
+describe('teclas más rápidas que la pantalla', () => {
+  const MAKEUP_PATH = gradePath(ANA, 1, 'makeup_1');
+  async function open(students?: Row[]) {
+    const app = setup({ path: studentPath(students?.[0]?.id ?? ANA), students });
+    await screen.findByRole('dialog');
+    await screen.findByRole('combobox', { name: EXAM });
+    return app;
+  }
+
+  it('el 0 pegado al 1 es un 10, sin guardar el 1', async () => {
+    const { user, writes } = await open();
+    await user.click(cell(MAKEUP));
+    await burst('1', '0');
+    expect(cell(MAKEUP)).toHaveValue('10');
+    await act(() => new Promise((done) => setTimeout(done, 1300)));
+    expect(writes(MAKEUP_PATH)).toEqual(['{"score":10}']);
+  });
+
+  it.each([
+    ['A después de 1', ['1', 'a'], ['{"absent":true}'], 'absent'],
+    ['Suprimir después de 1', ['1', 'Delete'], [], ''],
+    ['Suprimir después de un número', ['7', 'Delete'], ['{"score":7}', 'DELETE'], ''],
+    ['un número después de otro', ['5', '7'], ['{"score":5}', '{"score":7}'], '7'],
+  ])('%s, pegados, vale el último', async (_name, keys, sent, value) => {
+    const { user, writes } = await open();
+    await user.click(cell(MAKEUP));
+    await burst(...keys);
+    expect(cell(MAKEUP)).toHaveValue(value);
+    await waitFor(() => expect(writes(MAKEUP_PATH)).toEqual(sent));
+  });
+
+  it('Enter pegado a la nota siguiente la pone en el núcleo de abajo', async () => {
+    const { user, students } = await open();
+    await user.click(cell(EXAM));
+    await burst('9', 'Enter', '1', '0', 'Enter', 'a');
+    await waitFor(() =>
+      expect(students[0]!.cells).toEqual({ '1/exam': 9, '2/exam': 10, '3/exam': 'absent' }),
+    );
+  });
+
+  it('lo que se escribe después de Av Pág va al alumno nuevo, y nada se pierde', async () => {
+    const many = Array.from({ length: 28 }, (_, i) =>
+      row(uuid(i + 1), 'Inventado', `Apellido ${String(i + 1).padStart(2, '0')}`),
+    );
+    const { user, students } = await open(many);
+    await user.click(cell(EXAM));
+    const values = [10, 7, 1, 'absent'] as const;
+    const keys = [['1', '0'], ['7'], ['1'], ['a']];
+    await burst(...many.flatMap((_, i) => [...keys[i % 4]!, ...(i < 27 ? ['PageDown'] : [])]));
+    expect(location()).toBe(studentPath(uuid(28)));
+    expect(cell(EXAM)).toHaveFocus();
+    await waitFor(
+      () =>
+        expect(students.map((student) => student.cells)).toEqual(
+          many.map((_, i) => ({ '1/exam': values[i % 4] })),
+        ),
+      { timeout: 3000 },
+    );
+  });
+
+  it('con Av Pág repetido avanza de a uno, y en el último se queda', async () => {
+    const many = ['Uno', 'Dos', 'Tres'].map((name, i) => row(uuid(i + 1), name, `Apellido ${i}`));
+    const { user, students } = await open(many);
+    await user.click(cell(EXAM));
+    await burst('PageDown', 'PageDown', 'PageDown', 'PageDown', '6', 'PageUp', '4');
+    await waitFor(() =>
+      expect(students.map((student) => student.cells)).toEqual([
+        {},
+        { '1/exam': 4 },
+        { '1/exam': 6 },
+      ]),
+    );
+  });
+
+  it('con el botón Siguiente, la tecla pegada al clic ya es del alumno nuevo', async () => {
+    const { user, students } = await open();
+    await user.click(cell(EXAM));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Alumno siguiente' }));
+      fireEvent.keyDown(document.activeElement!, { key: '5' });
+    });
+    await waitFor(() => expect(students[1]!.cells).toEqual({ '1/exam': 5 }));
+    expect(students[0]!.cells).toEqual({ '1/exam': 8 });
+  });
+
+  it('si pregunta por el nombre sin guardar, lo que se sigue escribiendo no va a nadie', async () => {
+    const { user, students, calls } = await open();
+    await user.type(screen.getByLabelText('Nombre', { selector: 'input' }), 'x');
+    await user.click(cell(MAKEUP));
+    await burst('PageDown', '7', '1', '0', 'a', 'Delete');
+    expect(discardDialog()).toBeInTheDocument();
+    expect(calls(MAKEUP_PATH)).toEqual([]);
+    await user.click(within(discardDialog()!).getByRole('button', { name: 'Descartar' }));
+    expect(location()).toBe(studentPath(BRUNO));
+    expect(cell(MAKEUP)).toHaveFocus();
+    expect(students.map((student) => student.cells)).toEqual([{ '1/exam': 8 }, {}]);
+  });
+});
+
+describe('cerrar la sesión desde otra pestaña', () => {
+  const path = gradePath(ANA, 1, 'makeup_1');
+  const later = () => act(() => new Promise((done) => setTimeout(done, 1300)));
+  async function logoutElsewhere() {
+    const other = new BroadcastChannel(SESSION_CHANNEL);
+    other.postMessage('logout');
+    await screen.findByRole('heading', { name: 'Entrá a tu cuenta' });
+    other.close();
+  }
+  const NOTICE =
+    'Cerraste la sesión en otra pestaña. Quedaron notas sin guardar: cuando entres, revisalas y volvé a cargarlas.';
+
+  async function open() {
+    const app = setup({ path: studentPath(ANA) });
+    await findPanel();
+    await app.user.click(cell(MAKEUP));
+    return app;
+  }
+
+  it('con un 1 esperando lo dice y no manda nada sin sesión', async () => {
+    const { user, writes } = await open();
+    await user.keyboard('1');
+    await logoutElsewhere();
+    expect(screen.getByRole('status')).toHaveTextContent(NOTICE);
+    await later();
+    expect(writes(path)).toEqual([]);
+  });
+
+  it('con un guardado en camino lo dice y no manda el que venía atrás', async () => {
+    const { user, control, writes } = await open();
+    const first = deferred<Response>();
+    control.intercept = (route) => (route === path ? first.promise : undefined);
+    await user.keyboard('56');
+    await logoutElsewhere();
+    expect(screen.getByRole('status')).toHaveTextContent(NOTICE);
+    await act(async () => first.resolve(offline()));
+    await later();
+    expect(writes(path)).toEqual(['{"score":5}']);
+  });
+
+  it('con un guardado fallido lo dice', async () => {
+    const { user, control, writes } = await open();
+    control.intercept = (route) => (route === path ? offline() : undefined);
+    await user.keyboard('9');
+    await within(panel()).findByRole('alert');
+    await logoutElsewhere();
+    expect(screen.getByRole('status')).toHaveTextContent(NOTICE);
+    expect(writes(path)).toHaveLength(1);
+  });
+
+  it('sin nada pendiente no dice nada', async () => {
+    await open();
+    await logoutElsewhere();
+    expect(screen.queryByRole('status')).toBeNull();
   });
 });
 

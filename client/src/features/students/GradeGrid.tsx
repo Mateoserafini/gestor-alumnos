@@ -56,6 +56,8 @@ const STEPS: Record<string, -1 | 1> = { PageUp: -1, PageDown: 1 };
  * puede escribir: el número, A para ausente y Suprimir para vaciar.
  */
 function GradeCell({
+  id,
+  read,
   label,
   position,
   value,
@@ -68,6 +70,10 @@ function GradeCell({
   onStep,
   onFocus,
 }: {
+  /** De quién y cuál es: cambia al pasar de alumno, aunque el `<select>` sea el mismo. */
+  id: string;
+  /** Lo que tiene ahora, aunque todavía no se haya pintado. */
+  read: () => CellValue;
   label: string;
   position: string;
   value: CellValue;
@@ -82,8 +88,8 @@ function GradeCell({
   onStep: (offset: -1 | 1) => void;
   onFocus: () => void;
 }) {
-  /** Con el foco acá, lo último que escribió fue un 1: un 0 lo vuelve 10, ya guardado o no. */
-  const typedOne = useRef(false);
+  /** Donde lo último que escribió fue un 1: ahí un 0 lo vuelve 10, ya guardado o no. */
+  const typedOne = useRef<string>(undefined);
   const hintId = useId();
   const showHint = optional && value === null;
 
@@ -91,14 +97,15 @@ function GradeCell({
     // Alt+flecha y Espacio abren la lista.
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     const { key } = event;
-    const afterOne = typedOne.current;
-    if (key !== 'Shift') typedOne.current = key === '1';
+    const afterOne = typedOne.current === id;
+    if (key !== 'Shift') typedOne.current = key === '1' ? id : undefined;
 
     if (/^[0-9]$/.test(key)) {
       if (key === '1') onOne();
       else if (key !== '0') onCommit(Number(key));
       // Un 0 solo no es una nota; detrás del 1 que acaba de escribir, es un 10.
-      else if (afterOne && value === 1) onCommit(MAX_SCORE);
+      // El 0 puede llegar antes de que la pantalla muestre el 1: se lee lo que hay ahora.
+      else if (afterOne && read() === 1) onCommit(MAX_SCORE);
     } else if (key === 'a' || key === 'A') onCommit('absent');
     else if (key === 'Delete' || key === 'Backspace') onCommit(null);
     else if (MOVES[key]) {
@@ -123,12 +130,12 @@ function GradeCell({
         data-state={status}
         value={toText(value)}
         onChange={(event) => {
-          typedOne.current = false;
+          typedOne.current = undefined;
           onCommit(toValue(event.target.value));
         }}
         onKeyDown={onKeyDown}
         onBlur={() => {
-          typedOne.current = false;
+          typedOne.current = undefined;
           onLeave();
         }}
         onFocus={onFocus}
@@ -276,6 +283,11 @@ export function GradeGrid({
                         </span>
                       ) : (
                         <GradeCell
+                          id={cellKey(ref)}
+                          read={() => {
+                            const live = store.snapshot().get(cellKey(ref));
+                            return live ? live.value : stored;
+                          }}
                           label={`Núcleo ${nucleus.nucleus}, ${NAMES[attempt]}`}
                           position={`${row}-${column}`}
                           value={value}

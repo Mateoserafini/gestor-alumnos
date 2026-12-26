@@ -12,20 +12,22 @@ import { useTitle } from '../../core/navigation/useTitle';
 export function LoginPage() {
   useTitle('Entrá a tu cuenta');
   const { login, state: auth } = useAuth();
-  const expired = auth.status === 'anonymous' ? auth.expired : undefined;
+  const ended = auth.status === 'anonymous' ? auth.ended : undefined;
+  const why =
+    ended?.by === 'expiry' ? 'Tu sesión venció.' : 'Cerraste la sesión en otra pestaña.';
+  // Si la cerró en otra pestaña y no faltaba guardar nada, no hay nada que avisar.
+  const notice = ended?.unsaved
+    ? `${why} Quedaron notas sin guardar: cuando entres, revisalas y volvé a cargarlas.`
+    : ended?.by === 'expiry' && `${why} Entrá de nuevo para seguir.`;
   const { state } = useLocation();
   const { errors, formError, pending, formProps } = useAuthForm(loginInputSchema, login);
 
   return (
     <AuthLayout>
       <h2 className="mb-5 text-xl font-bold">Entrá a tu cuenta</h2>
-      {expired && (
+      {notice && (
         <div className="mb-5">
-          <Notice>
-            {expired.unsaved
-              ? 'Tu sesión venció. Quedaron notas sin guardar: cuando entres, revisalas y volvé a cargarlas.'
-              : 'Tu sesión venció. Entrá de nuevo para seguir.'}
-          </Notice>
+          <Notice>{notice}</Notice>
         </div>
       )}
       <form className="flex flex-col gap-4" {...formProps}>

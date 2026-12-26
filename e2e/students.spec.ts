@@ -276,3 +276,95 @@ test('cargar alumnos y notas, corregir un fallo, archivar y restaurar', async ({
   await expect(stranger.getByText('Acosta')).toHaveCount(0);
   await context.close();
 });
+
+test('una evaluación para 28 alumnos tecleada sin esperar queda tal cual', async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(60_000);
+  // El curso se arma por la API, con la cuenta que después usa el navegador.
+  const headers = { Origin: testInfo.project.use.baseURL! };
+  const registered = await page.request.post('/api/v1/auth/register', {
+    headers,
+    data: {
+      name: 'Profe Inventada',
+      email: `curso-${testInfo.project.name}-${testInfo.repeatEachIndex}-${Date.now()}@example.com`,
+      password: PASSWORD,
+    },
+  });
+  const token: string = (await registered.json()).data.accessToken;
+  const api = async (path: string, data?: object) => {
+    const response = await page.request.fetch(`/api/v1${path}`, {
+      method: data ? 'POST' : 'GET',
+      data,
+      headers: { ...headers, Authorization: `Bearer ${token}` },
+    });
+    expect(response.ok()).toBe(true);
+    return (await response.json()).data;
+  };
+  const { course } = await api('/courses', {
+    school: 'Colegio del Aromo',
+    gradeDivision: '3° B',
+    schoolYear: 2027,
+    color: '#b1d1ff',
+    icon: 'calculator',
+  });
+  const ids: string[] = [];
+  for (let number = 1; number <= 28; number++) {
+    const { student } = await api(`/courses/${course.id}/students`, {
+      firstName: 'Inventado',
+      lastName: `Prueba ${String(number).padStart(2, '0')}`,
+    });
+    ids.push(student.id);
+  }
+
+  const writes: string[] = [];
+  page.on('request', (request) => {
+    if (!/\/api\/v1\/students\/.+\/grades\//.test(request.url())) return;
+    writes.push(`${request.url().split('/students/')[1]} ${request.postData()}`);
+  });
+  await page.goto(`/courses/${course.id}/students/${ids[0]}`);
+  await cell(page, 1, 'evaluación').focus();
+
+  // Sin ninguna espera entre teclas ni al pasar de alumno.
+  const typed = ids.map((_, index) => ['10', '7', '1', 'a'][index % 4]!);
+  for (const [index, keys] of typed.entries()) {
+    for (const key of keys) await page.keyboard.press(key);
+    if (index < typed.length - 1) await page.keyboard.press('PageDown');
+  }
+  await expect(panel(page, 'Prueba 28, Inventado')).toBeVisible();
+  await expect(cell(page, 1, 'evaluación')).toBeFocused();
+
+  type Attempt = { score: number | null; absent: boolean } | null;
+  type Saved = { id: string; nuclei: { nucleus: number; attempts: Record<string, Attempt> }[] };
+  /** Todo lo cargado de cada alumno, leído de la base por la API. */
+  const stored = async () => {
+    const { students } = (await api(`/courses/${course.id}/students`)) as { students: Saved[] };
+    return ids.map((id) =>
+      students
+        .find((student) => student.id === id)!
+        .nuclei.flatMap(({ nucleus, attempts }) =>
+          Object.entries(attempts).flatMap(([attempt, value]) =>
+            value ? [`${nucleus} ${attempt} ${value.absent ? 'a' : value.score}`] : [],
+          ),
+        ),
+    );
+  };
+  await expect.poll(stored).toEqual(typed.map((value) => [`1 exam ${value}`]));
+  // Un pedido por alumno: ningún 10 salió antes como 1.
+  const sent = typed.map(
+    (value, index) =>
+      `${ids[index]}/grades/1/exam ${value === 'a' ? '{"absent":true}' : `{"score":${value}}`}`,
+  );
+  expect([...writes].sort()).toEqual(sent.sort());
+
+  // Con un nombre sin guardar, Re Pág pregunta y lo que se siga escribiendo no se aplica.
+  await page.getByRole('dialog').getByLabel('Nombre').fill('Otro');
+  await cell(page, 2, 'evaluación').focus();
+  for (const key of ['PageUp', '7', '1', '0', 'a']) await page.keyboard.press(key);
+  const discard = panel(page, '¿Descartar los cambios?');
+  await expect(discard).toBeVisible();
+  await discard.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(panel(page, 'Prueba 28, Inventado')).toBeVisible();
+  await page.waitForTimeout(1500);
+  expect(writes).toHaveLength(28);
+});

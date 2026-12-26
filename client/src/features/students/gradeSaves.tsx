@@ -65,6 +65,14 @@ export function GradeSaves() {
   const [store] = useState(() => createGradeStore(client, queryClient));
   const saves = useSyncExternalStore(store.subscribe, store.snapshot);
   useEffect(() => watchUnsaved(() => hasUnsaved(store.snapshot())), [store, watchUnsaved]);
+  // Antes de que las pantallas se desmonten y manden lo que esperaba.
+  useEffect(
+    () =>
+      client.subscribe((event) => {
+        if (event.type === 'ended') store.close();
+      }),
+    [client, store],
+  );
 
   useUnsaved({
     when: hasUnsaved(saves),

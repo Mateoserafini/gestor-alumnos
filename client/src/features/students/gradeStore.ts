@@ -51,6 +51,8 @@ export function createGradeStore(api: ApiClient, queryClient: QueryClient) {
   >();
   /** Lo que ven las pantallas: los guardados y los 1 que esperan, que cuentan como sin guardar. */
   let view = saves;
+  /** Terminó la sesión: lo que se mandara ya no podría llegar. */
+  let closed = false;
 
   function publish() {
     if (held.size === 0) view = saves;
@@ -121,7 +123,7 @@ export function createGradeStore(api: ApiClient, queryClient: QueryClient) {
         (save) =>
           save.studentId === studentId && save.nucleus === nucleus && save.status === 'saving',
       );
-    for (let save = pending(); save; save = pending()) {
+    for (let save = pending(); save && !closed; save = pending()) {
       const { key } = save;
       try {
         await apply(save, (await send(save)).data.nucleus);
@@ -144,6 +146,7 @@ export function createGradeStore(api: ApiClient, queryClient: QueryClient) {
   }
 
   function start(save: Save) {
+    if (closed) return;
     put(save.key, { ...save, status: 'saving', error: undefined });
     void run(save.studentId, save.nucleus);
   }
@@ -180,6 +183,11 @@ export function createGradeStore(api: ApiClient, queryClient: QueryClient) {
       publish();
     },
     flush,
+    /** Lo que quedaba sin guardar se sigue viendo, pero no se manda. */
+    close() {
+      closed = true;
+      for (const { timer } of held.values()) clearTimeout(timer);
+    },
     flushStudent(studentId: string) {
       for (const [key, { ref }] of held) if (ref.studentId === studentId) flush(key);
     },

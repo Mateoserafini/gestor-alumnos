@@ -22,8 +22,15 @@ export type AuthState =
   | { status: 'loading' }
   /** No se pudo saber si hay sesión (429, 5xx o sin red): se ofrece reintentar. */
   | { status: 'unavailable'; message: string }
-  /** `expired`: la sesión que había venció; `unsaved`, si quedaba algo por guardar. */
-  | { status: 'anonymous'; signedOut: boolean; expired?: { unsaved: boolean } }
+  /**
+   * `ended`: la sesión que había terminó sin que se cerrara desde acá (venció, o se cerró en otra
+   * pestaña); `unsaved`, si quedaba algo por guardar.
+   */
+  | {
+      status: 'anonymous';
+      signedOut: boolean;
+      ended?: { by: 'expiry' | 'other-tab'; unsaved: boolean };
+    }
   | { status: 'authenticated'; user: PublicUser };
 
 interface AuthContextValue {
@@ -53,6 +60,8 @@ export function AuthProvider({
   const userId = useRef<string | null>(null);
   const channel = useRef<BroadcastChannel | null>(null);
   const [unsavedChecks] = useState(() => new Set<() => boolean>());
+  /** El cierre en curso lo pidió otra pestaña. */
+  const fromOtherTab = useRef(false);
 
   const watchUnsaved = useCallback(
     (hasUnsaved: () => boolean) => {
@@ -66,19 +75,25 @@ export function AuthProvider({
     () =>
       client.subscribe((event) => {
         const nextId = event.type === 'session' ? event.user.id : null;
-        // Sin una sesión anterior (primera carga) no hay nada que haya vencido. Se mira ya,
-        // antes de que las pantallas se desmonten.
-        const expired =
-          event.type === 'ended' && event.reason === 'expired' && userId.current
-            ? { unsaved: [...unsavedChecks].some((check) => check()) }
-            : undefined;
+        // Sin una sesión anterior (primera carga) no terminó nada; y si la cerró desde acá, ya
+        // se le preguntó por lo que faltaba guardar.
+        const by =
+          event.type !== 'ended' || !userId.current
+            ? undefined
+            : event.reason === 'expired'
+              ? ('expiry' as const)
+              : fromOtherTab.current
+                ? ('other-tab' as const)
+                : undefined;
+        // Se mira ya, antes de que las pantallas se desmonten.
+        const ended = by && { by, unsaved: [...unsavedChecks].some((check) => check()) };
         // Los datos cacheados son de una sola cuenta.
         if (nextId === null || (userId.current && userId.current !== nextId)) queryClient.clear();
         userId.current = nextId;
         setState(
           event.type === 'session'
             ? { status: 'authenticated', user: event.user }
-            : { status: 'anonymous', signedOut: event.reason === 'logout', expired },
+            : { status: 'anonymous', signedOut: event.reason === 'logout', ended },
         );
       }),
     [client, queryClient, unsavedChecks],
@@ -87,7 +102,10 @@ export function AuthProvider({
   useEffect(() => {
     const current = new BroadcastChannel(SESSION_CHANNEL);
     current.onmessage = (event) => {
-      if (event.data === 'logout') client.endSession('logout');
+      if (event.data !== 'logout') return;
+      fromOtherTab.current = true;
+      client.endSession('logout');
+      fromOtherTab.current = false;
     };
     channel.current = current;
     return () => current.close();

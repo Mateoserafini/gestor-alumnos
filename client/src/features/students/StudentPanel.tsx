@@ -1,6 +1,7 @@
 import { createStudentInputSchema, type Student } from '@gestora/shared/students';
 import { Archive, ArchiveRestore, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { Link } from 'react-router';
 import { errorMessage } from '../../core/api/errorMessage';
 import { Button } from '../../core/components/Button';
@@ -8,7 +9,7 @@ import { Notice } from '../../core/components/Notice';
 import { SidePanel } from '../../core/components/SidePanel';
 import { Skeleton } from '../../core/components/Skeleton';
 import { TextField } from '../../core/components/TextField';
-import { useUnsaved } from '../../core/navigation/unsaved';
+import { useConfirmLeave, useUnsaved } from '../../core/navigation/unsaved';
 import { LoadError } from '../courses/states';
 import { GradeGrid } from './GradeGrid';
 import { unsavedText, useSaves } from './gradeSaves';
@@ -112,7 +113,7 @@ type StudentPanelProps = {
 export function StudentPanel({
   courseName,
   courseArchived,
-  studentId,
+  studentId: addressId,
   list,
   loaded,
   error,
@@ -126,6 +127,12 @@ export function StudentPanel({
   busy,
 }: StudentPanelProps) {
   const saves = useSaves();
+  /**
+   * Al pasar de alumno se lo muestra antes de que la dirección lo alcance: la dirección se pinta
+   * después, y las teclas seguirían cayendo en el anterior.
+   */
+  const [ahead, setAhead] = useState<{ from: string; to: string }>();
+  const studentId = ahead?.from === addressId ? ahead.to : addressId;
   const index = list?.findIndex((student) => student.id === studentId) ?? -1;
   const student = list?.[index];
   const archived = !!student && student.archivedAt !== null;
@@ -137,17 +144,10 @@ export function StudentPanel({
   const content = useRef<HTMLDivElement>(null);
   /** El último casillero donde estuvo: al pasar de alumno, el foco vuelve ahí. */
   const lastCell = useRef<string>(undefined);
-  const goingTo = useRef<string>(undefined);
-  const go = (offset: -1 | 1) => {
-    const next = list?.[index + offset];
-    if (!next) return;
-    goingTo.current = next.id;
-    onGo(next.id);
-  };
+  const focusOnArrival = useRef<string>(undefined);
+  const confirmLeave = useConfirmLeave();
 
-  useEffect(() => {
-    if (goingTo.current !== studentId) return;
-    goingTo.current = undefined;
+  const settleFocus = () => {
     const cell =
       lastCell.current &&
       content.current?.querySelector<HTMLElement>(`[data-cell="${lastCell.current}"]`);
@@ -157,7 +157,35 @@ export function StudentPanel({
     if (active === document.body || active?.matches(':disabled')) {
       content.current?.closest<HTMLElement>('[role="dialog"]')?.focus();
     }
-  }, [studentId]);
+  };
+
+  const go = (offset: -1 | 1) => {
+    const next = list?.[index + offset];
+    if (!next) return;
+    let direct = true;
+    let moved = false;
+    // Se pinta antes de volver: la tecla que sigue ya cae en el alumno nuevo, o en el aviso de
+    // que hay un nombre sin guardar.
+    flushSync(() =>
+      confirmLeave(() => {
+        setAhead({ from: addressId, to: next.id });
+        if (direct) moved = true;
+        // Si preguntó antes, el foco se acomoda cuando el diálogo ya se cerró.
+        else focusOnArrival.current = next.id;
+        onGo(next.id);
+      }, `/courses/${next.courseId}/students/${next.id}`),
+    );
+    direct = false;
+    if (moved) settleFocus();
+  };
+
+  useEffect(() => {
+    // La dirección llegó, o cambió por otro lado: vuelve a mandar ella.
+    setAhead((current) => (current?.from === addressId ? current : undefined));
+    if (focusOnArrival.current !== addressId) return;
+    focusOnArrival.current = undefined;
+    settleFocus();
+  }, [addressId]);
 
   const step = (offset: -1 | 1, label: string) => {
     return (
@@ -244,8 +272,8 @@ export function StudentPanel({
             </Notice>
           )}
           {!readOnly && <NameForm key={`name-${student.id}`} student={student} onSaved={onNameSaved} />}
+          {/* Sin `key`: al pasar de alumno el casillero con foco es el mismo y no se pierde nada. */}
           <GradeGrid
-            key={`grades-${student.id}`}
             student={student}
             readOnly={readOnly}
             onStep={go}
