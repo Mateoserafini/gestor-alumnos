@@ -166,5 +166,8 @@ export async function resetPassword(
     return user && claimAccount(tx, user, { passwordHash });
   });
   if (!account) throw invalid();
-  await clearLoginFailures(account.email);
+  // La contraseña ya cambió: si esto falla, el pedido no puede decir que no.
+  await clearLoginFailures(account.email).catch((err: unknown) =>
+    logError('auth.reset.clear_login_failures_failed', err),
+  );
 }

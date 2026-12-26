@@ -183,6 +183,14 @@ describe('registro y verificación', () => {
     expect((await verify(mail.tokenFor())).status).toBe(200);
   });
 
+  it('con el link vencido no prueba la contraseña: responde que el link no sirve', async () => {
+    await signUp();
+    advance(HOUR);
+    const res = await verify(mail.tokenFor(), 'clave-equivocada');
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual(INVALID_TOKEN);
+  });
+
   it('a la hora ya venció y la cuenta sigue sin verificar', async () => {
     const accessToken = await signUp();
     advance(HOUR);
