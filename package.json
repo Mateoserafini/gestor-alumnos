@@ -1,0 +1,27 @@
+{
+  "name": "gestor-alumnos",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": "26.x"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter server --filter client dev",
+    "typecheck": "pnpm -r typecheck && tsc -p e2e",
+    "lint": "eslint .",
+    "test": "pnpm -r test",
+    "db:up": "docker compose up -d --wait",
+    "db:migrate": "pnpm --filter server db:migrate && pnpm --filter server db:migrate:test",
+    "e2e": "playwright test -c e2e",
+    "gate": "pnpm typecheck && pnpm lint && pnpm test && pnpm e2e"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "eslint": "^10.17.0",
+    "prettier": "^3.10.3",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.76.0"
+  }
+}

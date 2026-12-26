@@ -1,0 +1,51 @@
+import { EMAIL_MAX_LENGTH, THEMES, USER_NAME_MAX_LENGTH } from '@gestora/shared/auth';
+import { sql } from 'drizzle-orm';
+import {
+  boolean,
+  char,
+  check,
+  index,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+  varchar,
+} from 'drizzle-orm/pg-core';
+import { createdAt, hexColorCheck, id, oneOfCheck, timestamps } from './columns';
+
+export const users = pgTable(
+  'users',
+  {
+    id: id(),
+    email: varchar('email', { length: EMAIL_MAX_LENGTH }).notNull().unique(),
+    /** Nulo si solo entra con Google. */
+    passwordHash: text('password_hash'),
+    googleId: varchar('google_id', { length: 255 }).unique(),
+    name: varchar('name', { length: USER_NAME_MAX_LENGTH }).notNull(),
+    emailVerified: boolean('email_verified').notNull().default(false),
+    theme: varchar('theme', { length: 16 }).notNull().default('light'),
+    /** Nulo: el color principal de la app. */
+    accentColor: char('accent_color', { length: 7 }),
+    ...timestamps(),
+  },
+  (t) => [
+    check('users_email_lowercase_check', sql`${t.email} = lower(${t.email})`),
+    oneOfCheck('users_theme_check', t.theme, THEMES),
+    hexColorCheck('users_accent_color_check', t.accentColor),
+  ],
+);
+
+export const refreshTokens = pgTable(
+  'refresh_tokens',
+  {
+    id: id(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull().unique(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('refresh_tokens_user_id_idx').on(t.userId)],
+);

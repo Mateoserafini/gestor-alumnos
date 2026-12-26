@@ -1,0 +1,42 @@
+name: gate
+
+on:
+  push:
+    branches: [develop]
+  pull_request:
+    branches: [develop, production]
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: gestora
+          POSTGRES_PASSWORD: gestora
+          POSTGRES_DB: gestor_dev
+        ports:
+          - 5434:5432
+        options: >-
+          --health-cmd "pg_isready -U gestora -d gestor_dev"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Mismo SQL que docker/init-test-db.sql (el contenedor local lo corre al inicializar).
+      - name: Crear la base gestor_test
+        run: psql "postgres://gestora:gestora@localhost:5434/gestor_dev" -f docker/init-test-db.sql
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm gate

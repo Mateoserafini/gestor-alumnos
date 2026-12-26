@@ -1,0 +1,23 @@
+name: gestor-alumnos
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: gestora
+      POSTGRES_PASSWORD: gestora
+      POSTGRES_DB: gestor_dev
+    ports:
+      - '5434:5432'
+    volumes:
+      - gestora-pgdata:/var/lib/postgresql/data
+      - ./docker/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro
+    healthcheck:
+      # Por TCP: durante la inicialización el servidor temporal solo escucha en el socket.
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U gestora -d gestor_dev']
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  gestora-pgdata:

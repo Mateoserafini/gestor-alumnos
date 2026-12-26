@@ -1,0 +1,9 @@
+packages:
+  - shared
+  - server
+  - client
+allowBuilds:
+  esbuild: true
+overrides:
+  # drizzle-kit > @esbuild-kit (abandonado) fija un esbuild vulnerable; se usa el mismo que drizzle-kit.
+  '@esbuild-kit/core-utils>esbuild': ^0.25.4

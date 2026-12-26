@@ -30,6 +30,10 @@ logs/
 .atl/
 odd/
 
+# Design skills working folders
+.hallmark/
+.impeccable/
+
 # Installed agent skills (restore from skills-lock.json)
 .claude/skills/
 .agents/skills/
