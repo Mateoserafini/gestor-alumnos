@@ -9,6 +9,7 @@
     "typecheck": "tsc -p .",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
+    "db:seed": "tsx src/db/seed-dev.ts",
     "db:migrate:test": "tsx src/db/migrate-test.ts"
   },
   "dependencies": {

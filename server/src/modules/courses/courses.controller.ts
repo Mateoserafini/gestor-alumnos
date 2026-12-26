@@ -10,7 +10,7 @@ import { getUserId } from '../../core/middleware/require-auth';
 import * as service from './courses.service';
 
 /** Un id mal formado responde lo mismo que un curso que no existe. */
-function courseIdOf(req: Request): string {
+export function courseIdOf(req: Request): string {
   const id = z.uuid().safeParse(req.params.courseId);
   if (!id.success) throw new NotFoundError();
   return id.data;

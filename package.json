@@ -13,6 +13,7 @@
     "test": "pnpm -r test",
     "db:up": "docker compose up -d --wait",
     "db:migrate": "pnpm --filter server db:migrate && pnpm --filter server db:migrate:test",
+    "db:seed": "pnpm --filter server db:seed",
     "e2e": "playwright test -c e2e",
     "gate": "pnpm typecheck && pnpm lint && pnpm test && pnpm e2e"
   },

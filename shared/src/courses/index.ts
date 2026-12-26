@@ -120,29 +120,30 @@ export type UpdateCourseInput = z.infer<typeof updateCourseInputSchema>;
 export type OrderCoursesInput = z.infer<typeof orderCoursesInputSchema>;
 export type ListCoursesQuery = z.infer<typeof listCoursesQuerySchema>;
 
-export interface Course {
-  id: string;
-  school: string;
-  subject: string | null;
-  gradeDivision: string;
-  schoolYear: number;
-  shift: Shift | null;
-  color: string;
-  icon: string;
-  nucleusCount: number;
-  passingScore: number;
+export const courseSchema = z.object({
+  id: z.uuid(),
+  school: z.string(),
+  subject: z.string().nullable(),
+  gradeDivision: z.string(),
+  schoolYear: z.number().int(),
+  shift: z.enum(SHIFTS).nullable(),
+  color: z.string(),
+  icon: z.string(),
+  nucleusCount: z.number().int(),
+  passingScore: z.number().int(),
   /** ISO 8601. Con valor, el curso está archivado y es de solo lectura. */
-  archivedAt: string | null;
+  archivedAt: z.iso.datetime().nullable(),
   /** Alumnos sin archivar. */
-  studentCount: number;
-}
+  studentCount: z.number().int(),
+});
+export type Course = z.infer<typeof courseSchema>;
 
 /** `GET`, `POST`, `PATCH`, `archive` y `restore` de un curso. */
-export interface CourseResponse {
-  data: { course: Course };
-}
+export const courseResponseSchema = z.object({ data: z.object({ course: courseSchema }) });
+export type CourseResponse = z.infer<typeof courseResponseSchema>;
 
 /** `GET /courses` y `PUT /courses/order`, en el orden del panel. */
-export interface CoursesResponse {
-  data: { courses: Course[] };
-}
+export const coursesResponseSchema = z.object({
+  data: z.object({ courses: z.array(courseSchema) }),
+});
+export type CoursesResponse = z.infer<typeof coursesResponseSchema>;
