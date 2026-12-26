@@ -2,7 +2,7 @@
 
 Aplicación web para que una profesora de secundario organice sus cursos, sus alumnos y las notas de cada uno, desde la notebook o el celular.
 
-> **Estado:** fases 0 a 4 construidas en local; nada publicado. Qué está y qué falta: [`roadmap.md`](./roadmap.md).
+> **Estado:** publicada en <https://gestora-alumnos.matuserafini.com> (fases 0 a 5); la verificación por mail, la recuperación y Google esperan sus claves. Qué está y qué falta: [`roadmap.md`](./roadmap.md).
 > **Cómo leer:** **Confirmado** = lo dijiste vos · **Propuesto** = recomendación todavía sin aprobar · **Por definir** = pregunta abierta, con su número (P7, P9…), al final.
 
 ## 1. Para quién y qué problema resuelve

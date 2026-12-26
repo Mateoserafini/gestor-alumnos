@@ -1,6 +1,6 @@
 # Documentación
 
-Para levantar la app en local: [`README.md`](../README.md).
+App publicada: <https://gestora-alumnos.matuserafini.com>. Para levantarla en local: [`README.md`](../README.md).
 
 | Documento | Qué responde | Cuándo cambia |
 | :--- | :--- | :--- |
@@ -9,10 +9,11 @@ Para levantar la app en local: [`README.md`](../README.md).
 | [`spec.md`](./spec.md) | Cómo está construido: stack, datos, API, seguridad, pruebas y despliegue | Cuando cambia una regla o una decisión técnica |
 | [`DESIGN.md`](./DESIGN.md) | Diseño visual aprobado | Cuando cambia el diseño |
 | [`pendientes.md`](./pendientes.md) | Qué falta: tus tareas, las del asistente, bugs y deuda técnica | En cada sesión |
-| [`sesiones/`](./sesiones/sesion-02.md) | Qué se hizo y decidió en cada sesión | Al cerrar cada sesión |
+| [`sesiones/`](./sesiones/sesion-03.md) | Qué se hizo y decidió en cada sesión | Al cerrar cada sesión |
 | [`CLAUDE.md`](../CLAUDE.md) | Solo lo que el asistente no puede saber por las otras fuentes: comandos, forma de trabajo, ramas, commits y cuidados. Máximo 100 líneas | Cuando cambia una regla de trabajo |
 
 ## Sesiones
 
 - [Sesión 01](./sesiones/sesion-01.md): documentación inicial.
 - [Sesión 02](./sesiones/sesion-02.md): fases 0 a 4 construidas en local.
+- [Sesión 03](./sesiones/sesion-03.md): auditorías y publicación.

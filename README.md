@@ -2,7 +2,9 @@
 
 Aplicación web para que una profesora de secundario organice sus cursos y alumnos y lleve sus notas por núcleo, desde la notebook o el celular.
 
-**Estado:** funciona en local (cuentas, cursos, alumnos y notas). Todavía no está publicada ni es instalable ([roadmap](./documentos/roadmap.md)).
+**App publicada:** <https://gestora-alumnos.matuserafini.com>
+
+**Estado:** cursos, alumnos y notas funcionan. Crear cuentas, recuperar la contraseña y entrar con Google todavía no están disponibles en la web. Aún no es instalable ([roadmap](./documentos/roadmap.md)).
 
 ## Probarla en local
 
@@ -16,7 +18,7 @@ pnpm db:seed
 pnpm dev
 ```
 
-Abrí <http://localhost:5174> y entrá con la cuenta demo (datos inventados): `demo@gestora.test` / `demo-gestora-2026`.
+Abrí <http://localhost:5174> y entrá con la cuenta demo local (datos inventados): `pnpm db:seed` muestra cómo.
 
 Para correr todas las pruebas, la primera vez instalá el navegador y después usá el comando único:
 

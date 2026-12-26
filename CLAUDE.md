@@ -31,6 +31,19 @@ pnpm gate         # typecheck, lint, test y e2e
 pnpm --filter server db:generate   # migración nueva tras cambiar el esquema
 ```
 
+## Producción
+
+Procedimiento y vuelta atrás: `documentos/spec.md` §8. El id del proyecto de Neon (`gestora-alumnos`) sale de `neonctl projects list`; sin `--yes` solo muestran el plan.
+
+```text
+node scripts/migrate-prod.mjs --project-id <id> --dry-run   # migraciones pendientes
+node scripts/migrate-prod.mjs --project-id <id> --yes       # backup y migrar
+node scripts/set-vercel-env.mjs --project-id <id> --yes     # variables en Vercel
+node scripts/seed-demo-prod.mjs --project-id <id> --yes     # cuenta demo; lee DEMO_PASSWORD
+```
+
+- Las migraciones van a Neon **antes** del push a `production`.
+
 ## Al tocar el server
 
 - Toda ruta responde con `endpoint()` y sus esquemas de `shared/`; las de datos se montan detrás de `teacherGuards` (`app.ts`).
@@ -75,4 +88,5 @@ pnpm --filter server db:generate   # migración nueva tras cambiar el esquema
 - En un clon nuevo: `npx skills install -a claude-code` (con `--copy` si fallan los enlaces simbólicos).
 - La UI se revisa con `impeccable` *(Confirmado)*; su binario en `~/.impeccable` se aprobó junto con el roadmap.
 - No ejecutes instaladores de hooks de ninguna skill (ej. `install-hook.mjs` de `hallmark`) salvo que Mateo lo pida.
-- `neon-postgres`: no traigas la cadena de conexión ni la escribas en `.env`; ese secreto lo carga Mateo.
+- `neon-postgres`: no traigas a mano la cadena de conexión ni la escribas en ningún archivo.
+- Excepción: Mateo permitió que un programa la pase de Neon a Vercel sin mostrarla ni guardarla *(Confirmado)*. Los scripts de producción la usan así; corrélos tal cual.
