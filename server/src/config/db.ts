@@ -7,6 +7,9 @@ import { getEnv } from './env';
 
 export type Db = NodePgDatabase<typeof schema> & { $client: pg.Pool };
 
+/** La base o una transacción abierta sobre ella. */
+export type Executor = Db | Parameters<Parameters<Db['transaction']>[0]>[0];
+
 const TIMEOUT_MS = 5000;
 
 function createDb(connectionString: string): Db {
@@ -27,6 +30,17 @@ let db: Db | undefined;
 export function getDb(): Db {
   db ??= createDb(getEnv().DATABASE_URL);
   return db;
+}
+
+/** Violación de esa restricción única; Drizzle envuelve el error de Postgres en `cause`. */
+export function isUniqueViolation(err: unknown, constraint: string): boolean {
+  let current = err;
+  while (typeof current === 'object' && current !== null) {
+    const error = current as { code?: unknown; constraint?: unknown; cause?: unknown };
+    if (error.code === '23505' && error.constraint === constraint) return true;
+    current = error.cause;
+  }
+  return false;
 }
 
 export async function pingDb(): Promise<boolean> {

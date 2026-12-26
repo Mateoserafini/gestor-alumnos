@@ -1,24 +1,59 @@
-import express, { type Express, Router } from 'express';
+import cookieParser from 'cookie-parser';
+import cors from 'cors';
+import express, { type Express, type RequestHandler, Router } from 'express';
+import helmet from 'helmet';
 import { pingDb } from './config/db';
+import { getEnv } from './config/env';
 import { errorHandler } from './core/middleware/error-handler';
 import { notFound } from './core/middleware/not-found';
+import { rejectForeignOrigins } from './core/middleware/origin-guard';
+import { requireAuth } from './core/middleware/require-auth';
+import { createAuthRouter } from './modules/auth/auth.routes';
+import { PASSWORD_COST } from './modules/auth/password';
 import { createHealthRouter } from './modules/health/health.routes';
+import { createMeRouter } from './modules/me/me.routes';
 
 /** Lo que los tests reemplazan: reloj, servicios externos, base. */
 export interface AppDeps {
   pingDb?: () => Promise<boolean>;
+  now?: () => Date;
+  /** Costo de bcrypt; solo los tests lo bajan. */
+  passwordCost?: number;
 }
 
+/** Lo que exigen los módulos de datos. La fase 5 suma `requireVerified` acá (spec §4). */
+const teacherGuards: RequestHandler[] = [requireAuth];
+
+const noStore: RequestHandler = (_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
+  next();
+};
+
 export function createApp(deps: AppDeps = {}): Express {
+  const env = getEnv();
   const app = express();
 
   app.disable('x-powered-by');
-  // Vercel antepone un proxy: la IP real del cliente llega en X-Forwarded-For.
-  app.set('trust proxy', 1);
+  // Vercel antepone un proxy: la IP real llega en X-Forwarded-For. Sin proxy, esa cabecera la
+  // escribe el cliente y no se le cree.
+  app.set('trust proxy', process.env.VERCEL ? 1 : false);
+  app.use(helmet());
+  app.use(['/api/v1/auth', '/api/v1/me'], noStore);
+  app.use(rejectForeignOrigins(env.CORS_ALLOWED_ORIGINS));
+  app.use(cors({ origin: env.CORS_ALLOWED_ORIGINS, credentials: true }));
   app.use(express.json({ limit: '100kb' }));
+  app.use(cookieParser());
 
   const api = Router();
   api.use(createHealthRouter(deps.pingDb ?? pingDb));
+  api.use(
+    '/auth',
+    createAuthRouter({
+      passwordCost: deps.passwordCost ?? PASSWORD_COST,
+      now: deps.now ?? (() => new Date()),
+    }),
+  );
+  api.use('/me', ...teacherGuards, createMeRouter());
   app.use('/api/v1', api);
 
   app.use(notFound);

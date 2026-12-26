@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 export const THEMES = ['light', 'dark'] as const;
 export type Theme = (typeof THEMES)[number];
 
@@ -6,3 +8,82 @@ export const USER_NAME_MAX_LENGTH = 120;
 export const PASSWORD_MIN_LENGTH = 8;
 /** bcrypt ignora lo que pasa de 72 bytes. */
 export const PASSWORD_MAX_BYTES = 72;
+
+const INVALID_BODY = 'Datos inválidos.';
+const NAME_REQUIRED = 'Ingresá tu nombre.';
+const EMAIL_INVALID = 'Ingresá un email válido.';
+const PASSWORD_REQUIRED = 'Ingresá tu contraseña.';
+
+const name = z
+  .string(NAME_REQUIRED)
+  .trim()
+  .min(1, NAME_REQUIRED)
+  .max(USER_NAME_MAX_LENGTH, `El nombre admite hasta ${USER_NAME_MAX_LENGTH} caracteres.`);
+
+/** En minúsculas y sin espacios alrededor: así se guarda y así se busca. */
+const email = z
+  .string(EMAIL_INVALID)
+  .trim()
+  .toLowerCase()
+  .pipe(z.email(EMAIL_INVALID).max(EMAIL_MAX_LENGTH, EMAIL_INVALID));
+
+const password = z
+  .string(PASSWORD_REQUIRED)
+  .min(1, PASSWORD_REQUIRED)
+  .refine(
+    (value) => new TextEncoder().encode(value).length <= PASSWORD_MAX_BYTES,
+    `La contraseña es demasiado larga (máximo ${PASSWORD_MAX_BYTES} bytes).`,
+  );
+
+export const registerInputSchema = z.object(
+  {
+    name,
+    email,
+    password: password.min(
+      PASSWORD_MIN_LENGTH,
+      `La contraseña necesita al menos ${PASSWORD_MIN_LENGTH} caracteres.`,
+    ),
+  },
+  INVALID_BODY,
+);
+
+export const loginInputSchema = z.object({ email, password }, INVALID_BODY);
+
+const ACCENT_COLOR_INVALID = 'El color tiene que ser del tipo #RRGGBB.';
+
+/** Cambios parciales del perfil. `accentColor: null` vuelve al color de la app. */
+export const updateMeInputSchema = z.object(
+  {
+    name: name.optional(),
+    theme: z.enum(THEMES, 'Elegí un tema válido.').optional(),
+    accentColor: z
+      .string(ACCENT_COLOR_INVALID)
+      .regex(/^#[0-9A-Fa-f]{6}$/, ACCENT_COLOR_INVALID)
+      .nullable()
+      .optional(),
+  },
+  INVALID_BODY,
+);
+
+export type RegisterInput = z.infer<typeof registerInputSchema>;
+export type LoginInput = z.infer<typeof loginInputSchema>;
+export type UpdateMeInput = z.infer<typeof updateMeInputSchema>;
+
+export interface PublicUser {
+  id: string;
+  email: string;
+  name: string;
+  theme: Theme;
+  /** Nulo: el color principal de la app. */
+  accentColor: string | null;
+}
+
+/** `GET` y `PATCH /me`. */
+export interface UserResponse {
+  data: { user: PublicUser };
+}
+
+/** `register`, `login` y `refresh`. El refresh token viaja solo en la cookie. */
+export interface AuthResponse {
+  data: { user: PublicUser; accessToken: string };
+}
