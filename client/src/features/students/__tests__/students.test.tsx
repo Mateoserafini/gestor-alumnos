@@ -618,11 +618,74 @@ describe('un 1 que puede ser un 10', () => {
     expect(writes(path)).toEqual([]);
     await waitFor(() => expect(cell(MAKEUP)).toHaveAttribute('data-state', 'saved'), WAIT);
     expect(writes(path)).toEqual(['{"score":1}']);
-    // Ya guardado el 1, un 0 suelto no hace nada.
+  });
+
+  /** Escribe un 1 y deja pasar la espera: ya se guardó. */
+  async function openWithSavedOne() {
+    const app = await open();
+    await app.user.keyboard('1');
+    await waitFor(() => expect(cell(MAKEUP)).toHaveAttribute('data-state', 'saved'), WAIT);
+    return app;
+  }
+
+  it('un 0 lento, con el foco todavía ahí, lo vuelve 10', async () => {
+    const { user, writes, students } = await openWithSavedOne();
     await user.keyboard('0');
-    await later();
+    expect(cell(MAKEUP)).toHaveValue('10');
+    await waitFor(() => expect(students[0]!.cells['1/makeup_1']).toBe(10));
+    expect(writes(path)).toEqual(['{"score":1}', '{"score":10}']);
+  });
+
+  it('si ese 10 no se guarda, el casillero muestra el fallo', async () => {
+    const { user, control } = await openWithSavedOne();
+    control.intercept = (route) => (route === path ? offline() : undefined);
+    await user.keyboard('0');
+    const alert = await within(panel()).findByRole('alert');
+    expect(cell(MAKEUP)).toHaveValue('10');
+    expect(cell(MAKEUP)).toHaveAttribute('data-state', 'failed');
+    await user.click(within(alert).getByRole('button', { name: 'Descartar' }));
+    // El 1 sí se había guardado.
+    expect(cell(MAKEUP)).toHaveValue('1');
+  });
+
+  it('un 0 sobre un 1 que ya estaba no hace nada', async () => {
+    const students = [row(ANA, 'Ana', 'Acosta', { '1/makeup_1': 1 })];
+    const { user, writes } = setup({ path: studentPath(ANA), students });
+    await findPanel();
+    await user.click(cell(MAKEUP));
+    await user.keyboard('0');
+    expect(cell(MAKEUP)).toHaveValue('1');
+    expect(writes(path)).toEqual([]);
+  });
+
+  it.each([
+    [
+      'si salió del casillero y volvió',
+      async () => {
+        act(() => cell(MAKEUP).blur());
+        act(() => cell(MAKEUP).focus());
+      },
+    ],
+    ['después de otra tecla', (user: User) => user.keyboard('{ArrowUp}')],
+  ])('un 0 no convierte el 1 guardado %s', async (_name, between) => {
+    const { user, writes } = await openWithSavedOne();
+    await between(user);
+    expect(cell(MAKEUP)).toHaveFocus();
+    await user.keyboard('0');
     expect(cell(MAKEUP)).toHaveValue('1');
     expect(writes(path)).toEqual(['{"score":1}']);
+  });
+
+  it('un 0 sobre otro valor no hace nada', async () => {
+    const { user, writes } = await openWithSavedOne();
+    await user.selectOptions(cell(MAKEUP), '5');
+    await user.keyboard('0');
+    expect(cell(MAKEUP)).toHaveValue('5');
+    await user.keyboard('70');
+    expect(cell(MAKEUP)).toHaveValue('7');
+    await waitFor(() =>
+      expect(writes(path)).toEqual(['{"score":1}', '{"score":5}', '{"score":7}']),
+    );
   });
 
   it.each([

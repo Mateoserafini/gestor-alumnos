@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { SidePanel } from '../SidePanel';
@@ -42,6 +43,31 @@ describe('ConfirmDialog', () => {
     // Esc en un <dialog> modal llega como evento "cancel".
     fireEvent(dialog, new Event('cancel', { cancelable: true }));
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('al cerrar, el foco vuelve adonde estaba', async () => {
+    function Screen() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Abrir
+          </button>
+          <ConfirmDialog
+            {...props}
+            open={open}
+            confirmLabel="Archivar"
+            onConfirm={() => setOpen(false)}
+            onCancel={() => setOpen(false)}
+          />
+        </>
+      );
+    }
+    const user = userEvent.setup();
+    render(<Screen />);
+    await user.click(screen.getByRole('button', { name: 'Abrir' }));
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.getByRole('button', { name: 'Abrir' })).toHaveFocus();
   });
 
   it('Esc dentro del diálogo no cierra el panel de atrás', async () => {

@@ -82,6 +82,8 @@ function GradeCell({
   onStep: (offset: -1 | 1) => void;
   onFocus: () => void;
 }) {
+  /** Con el foco acá, lo último que escribió fue un 1: un 0 lo vuelve 10, ya guardado o no. */
+  const typedOne = useRef(false);
   const hintId = useId();
   const showHint = optional && value === null;
 
@@ -89,12 +91,14 @@ function GradeCell({
     // Alt+flecha y Espacio abren la lista.
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     const { key } = event;
+    const afterOne = typedOne.current;
+    if (key !== 'Shift') typedOne.current = key === '1';
 
     if (/^[0-9]$/.test(key)) {
       if (key === '1') onOne();
       else if (key !== '0') onCommit(Number(key));
-      // Un 0 solo no es una nota; detrás de un 1 que espera, es un 10.
-      else if (status === 'waiting') onCommit(MAX_SCORE);
+      // Un 0 solo no es una nota; detrás del 1 que acaba de escribir, es un 10.
+      else if (afterOne && value === 1) onCommit(MAX_SCORE);
     } else if (key === 'a' || key === 'A') onCommit('absent');
     else if (key === 'Delete' || key === 'Backspace') onCommit(null);
     else if (MOVES[key]) {
@@ -118,9 +122,15 @@ function GradeCell({
         data-cell={position}
         data-state={status}
         value={toText(value)}
-        onChange={(event) => onCommit(toValue(event.target.value))}
+        onChange={(event) => {
+          typedOne.current = false;
+          onCommit(toValue(event.target.value));
+        }}
         onKeyDown={onKeyDown}
-        onBlur={onLeave}
+        onBlur={() => {
+          typedOne.current = false;
+          onLeave();
+        }}
         onFocus={onFocus}
         // Con mouse alcanza con 36px y entran los ocho núcleos; con el dedo, 44px.
         className={`${CONTROL_CLASS} pointer-fine:min-h-9 appearance-none px-1! text-center font-bold tabular-nums [text-align-last:center] aria-invalid:border-2 ${
