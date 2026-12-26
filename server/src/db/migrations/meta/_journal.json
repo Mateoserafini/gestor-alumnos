@@ -8,6 +8,13 @@
       "when": 1798248157239,
       "tag": "0000_true_franklin_richards",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798249266153,
+      "tag": "0001_conscious_punisher",
+      "breakpoints": true
     }
   ]
 }

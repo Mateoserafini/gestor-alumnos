@@ -24,6 +24,20 @@ function bodyParserError(err: unknown): { status: number; type?: unknown } | und
     : undefined;
 }
 
+/**
+ * Postgres rechaza un byte nulo en un texto (22021): es un dato del pedido, no una falla. Drizzle
+ * envuelve su error en `cause`.
+ */
+function isInvalidText(err: unknown): boolean {
+  let current = err;
+  while (typeof current === 'object' && current !== null) {
+    const { code, cause } = current as { code?: unknown; cause?: unknown };
+    if (code === '22021') return true;
+    current = cause;
+  }
+  return false;
+}
+
 export const errorHandler: ErrorRequestHandler = (err, _req, res, next) => {
   // Con la respuesta ya empezada no se puede escribir otra: Express corta la conexión.
   if (res.headersSent) {
@@ -49,6 +63,10 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, next) => {
   }
   if (parser) {
     send(res, parser.status, 'VALIDATION_ERROR', 'No se pudo leer el cuerpo del pedido.');
+    return;
+  }
+  if (isInvalidText(err)) {
+    send(res, 400, 'VALIDATION_ERROR', 'El texto tiene caracteres no permitidos.');
     return;
   }
   logError('http.unhandled_error', err);

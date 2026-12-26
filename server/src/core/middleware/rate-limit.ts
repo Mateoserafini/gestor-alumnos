@@ -59,6 +59,8 @@ export function authRateLimit(name: string, max: number): RateLimitRequestHandle
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     store: new PostgresStore(`auth:${name}`),
+    // Sin proxy la cabecera se ignora a propósito (`trust proxy`): el aviso de la librería sobra.
+    validate: { xForwardedForHeader: false },
     handler: (_req, _res, next) => {
       next(
         new AppError(429, 'RATE_LIMITED', 'Demasiados intentos. Probá de nuevo en unos minutos.'),

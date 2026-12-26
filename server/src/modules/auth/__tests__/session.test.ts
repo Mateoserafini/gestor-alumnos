@@ -104,7 +104,7 @@ describe('POST /api/v1/auth/refresh', () => {
     const cookie = cookieOf(await register(app));
     const results = await Promise.all([refresh(app, cookie), refresh(app, cookie)]);
     expect(results.map((res) => res.status)).toEqual([200, 200]);
-    expect(cookieOf(results[0]!)).not.toBe(cookieOf(results[1]!));
+    expect(cookieOf(results[0]!)).toBe(cookieOf(results[1]!));
     for (const res of results) expect((await refresh(app, cookieOf(res))).status).toBe(200);
   });
 

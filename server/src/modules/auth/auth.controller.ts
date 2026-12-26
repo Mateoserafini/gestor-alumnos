@@ -16,7 +16,8 @@ export interface AuthOptions {
 }
 
 function sendSession(res: Response, status: number, session: Session): void {
-  setRefreshCookie(res, session.refreshToken.token, session.refreshToken.expiresAt);
+  const { refreshToken } = session;
+  if (refreshToken) setRefreshCookie(res, refreshToken.token, refreshToken.expiresAt);
   const body: AuthResponse = { data: { user: session.user, accessToken: session.accessToken } };
   res.status(status).json(body);
 }

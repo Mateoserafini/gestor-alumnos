@@ -3,12 +3,19 @@ import { type Executor, getDb, isUniqueViolation } from '../../config/db';
 import { AppError } from '../../core/errors/app-error';
 import * as repo from './auth.repository';
 import { hashPassword, unmatchableHash, verifyPassword } from './password';
-import { hashToken, signAccessToken, signRefreshToken, verifyRefreshToken } from './tokens';
+import {
+  hashToken,
+  signAccessToken,
+  signRefreshToken,
+  successorIdOf,
+  verifyRefreshToken,
+} from './tokens';
 
 export interface Session {
   user: PublicUser;
   accessToken: string;
-  refreshToken: { token: string; expiresAt: Date };
+  /** Sin él, la cookie que ya tiene el navegador se deja como está. */
+  refreshToken?: { token: string; expiresAt: Date };
 }
 
 export interface CredentialsOptions {
@@ -27,15 +34,22 @@ export function toPublicUser(user: repo.UserRow): PublicUser {
   };
 }
 
-async function issueSession(db: Executor, user: repo.UserRow, now: Date): Promise<Session> {
+/** `rotation` solo al rotar: el sucesor es fijo y sigue en la familia. */
+async function issueSession(
+  db: Executor,
+  user: repo.UserRow,
+  now: Date,
+  rotation?: { jti: string; familyId: string },
+): Promise<Session> {
   // Sin cron: al emitir una sesión se borran los tokens vencidos de este usuario.
   await repo.deleteExpiredRefreshTokens(db, user.id, now);
   const accessToken = await signAccessToken(user.id);
-  const refreshToken = await signRefreshToken(user.id, now);
+  const refreshToken = await signRefreshToken(user.id, now, rotation?.jti);
   await repo.insertRefreshToken(db, {
     userId: user.id,
     tokenHash: hashToken(refreshToken.token),
     expiresAt: refreshToken.expiresAt,
+    familyId: rotation?.familyId,
   });
   return { user: toPublicUser(user), accessToken, refreshToken };
 }
@@ -84,48 +98,69 @@ const REUSE_GRACE_MS = 30_000;
 const invalidSession = () =>
   new AppError(401, 'INVALID_SESSION', 'La sesión expiró. Volvé a iniciar sesión.');
 
-type RefreshOutcome = { kind: 'session'; session: Session } | { kind: 'gone' } | { kind: 'reuse' };
+/**
+ * Repetición de un token rotado hace poco: devuelve su sucesor, sin crear nada. Si el sucesor ya se
+ * rotó, el navegador tiene una cookie más nueva: solo se le da acceso. Sin sucesor no hay sesión.
+ */
+async function replaySession(
+  db: Executor,
+  user: repo.UserRow,
+  rotatedAt: Date,
+  jti: string,
+): Promise<Session | null> {
+  const successor = await signRefreshToken(user.id, rotatedAt, jti);
+  const row = await repo.findRefreshToken(db, hashToken(successor.token));
+  if (!row) return null;
+  return {
+    user: toPublicUser(user),
+    accessToken: await signAccessToken(user.id),
+    refreshToken: row.revokedAt ? undefined : successor,
+  };
+}
 
 export async function refreshSession(token: string | undefined, now: Date): Promise<Session> {
   if (!token) throw invalidSession();
+  let userId: string;
   try {
-    await verifyRefreshToken(token);
+    userId = await verifyRefreshToken(token);
   } catch {
     throw invalidSession();
   }
-
-  const db = getDb();
   const tokenHash = hashToken(token);
-  const stored = await repo.findRefreshToken(db, tokenHash);
-  // Vencido: 401 sin tratarlo como robo.
-  if (!stored || stored.expiresAt <= now) throw invalidSession();
 
-  const outcome = await db.transaction(async (tx): Promise<RefreshOutcome> => {
-    // El update bloquea la fila: de dos pedidos a la vez, solo uno la rota.
-    if (!(await repo.revokeRefreshToken(tx, tokenHash, now))) {
-      const current = await repo.findRefreshToken(tx, tokenHash);
-      // Un logout simultáneo la borró: no es reuso.
-      if (!current) return { kind: 'gone' };
-      if (!current.revokedAt || now.getTime() - current.revokedAt.getTime() >= REUSE_GRACE_MS) {
-        return { kind: 'reuse' };
-      }
+  // El 401 se lanza después: adentro desharía el cierre de sesiones por reuso.
+  const session = await getDb().transaction(async (tx): Promise<Session | null> => {
+    const user = await repo.lockUser(tx, userId);
+    const stored = await repo.findRefreshToken(tx, tokenHash);
+    // Vencido: 401 sin tratarlo como robo.
+    if (!user || !stored || stored.expiresAt <= now) return null;
+
+    const jti = successorIdOf(tokenHash);
+    if (!stored.revokedAt) {
+      await repo.revokeRefreshToken(tx, stored.id, now);
+      return issueSession(tx, user, now, { jti, familyId: stored.familyId });
     }
-    const user = await repo.findUserById(tx, stored.userId);
-    if (!user) return { kind: 'gone' };
-    return { kind: 'session', session: await issueSession(tx, user, now) };
+    if (now.getTime() - stored.revokedAt.getTime() < REUSE_GRACE_MS) {
+      return replaySession(tx, user, stored.revokedAt, jti);
+    }
+    // Posible robo: se cierran todas las sesiones. El log lleva solo el id interno.
+    console.warn(JSON.stringify({ event: 'auth.refresh.reuse_detected', userId }));
+    await repo.deleteAllRefreshTokens(tx, userId);
+    return null;
   });
 
-  if (outcome.kind === 'session') return outcome.session;
-  if (outcome.kind === 'reuse') {
-    // Posible robo: se cierran todas las sesiones. El log lleva solo el id interno.
-    console.warn(
-      JSON.stringify({ event: 'auth.refresh.reuse_detected', userId: stored.userId }),
-    );
-    await repo.deleteAllRefreshTokens(db, stored.userId);
-  }
-  throw invalidSession();
+  if (!session) throw invalidSession();
+  return session;
 }
 
+/** Cierra la sesión entera: el token presentado, sus antecesores y sus sucesores. */
 export async function logoutSession(token: string | undefined): Promise<void> {
-  if (token) await repo.deleteRefreshToken(getDb(), hashToken(token));
+  if (!token) return;
+  const db = getDb();
+  const stored = await repo.findRefreshToken(db, hashToken(token));
+  if (!stored) return;
+  await db.transaction(async (tx) => {
+    await repo.lockUser(tx, stored.userId);
+    await repo.deleteRefreshTokenFamily(tx, stored.userId, stored.familyId);
+  });
 }

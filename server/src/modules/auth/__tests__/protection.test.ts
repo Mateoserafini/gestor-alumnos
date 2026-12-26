@@ -84,11 +84,15 @@ describe('rate limiting en /auth/*', () => {
   }, 30_000);
 
   it('en local no se puede esquivar cambiando X-Forwarded-For', async () => {
+    // App nueva: la librería solo valida las cabeceras en el primer pedido de cada limitador.
+    const local = testApp();
     let n = 0;
-    const send = () => badLogin(app, `203.0.113.${++n}`);
-    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const send = () => badLogin(local, `203.0.113.${++n}`);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     await exhaust(send);
     expect((await send()).status).toBe(429);
+    // La librería no tiene que escribir su aviso de X-Forwarded-For.
+    expect(error).not.toHaveBeenCalled();
   });
 
   it('en Vercel cuenta por la IP que agrega el proxy', async () => {
@@ -138,6 +142,14 @@ describe('Origin, CORS y cabeceras', () => {
     expect((await refresh(app, cookieOf(session))).status).toBe(200);
   });
 
+  it('no toma por propio el origen que el cliente arma con la cabecera Host', async () => {
+    const res = await register(app).set('Host', 'evil.example').set('Origin', 'http://evil.example');
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('FORBIDDEN_ORIGIN');
+    expect(res.headers['set-cookie']).toBeUndefined();
+    expect((await register(app)).status).toBe(201);
+  });
+
   it('acepta el Origin de la lista, con credenciales', async () => {
     const res = await register(app).set('Origin', ORIGIN);
     expect(res.status).toBe(201);
@@ -168,6 +180,36 @@ describe('Origin, CORS y cabeceras', () => {
     expect(res.status).toBe(413);
     expect(res.body.error.code).toBe('PAYLOAD_TOO_LARGE');
     expect((await register(app)).status).toBe(201);
+  });
+});
+
+describe('un byte nulo en un texto', () => {
+  const INVALID_TEXT = {
+    error: {
+      code: 'VALIDATION_ERROR',
+      message: 'El texto tiene caracteres no permitidos.',
+      details: [],
+    },
+  };
+
+  it('responde 400 sin guardar ni registrar el valor', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await register(app, { ...ana, name: 'Ana\u0000Inventada' });
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual(INVALID_TEXT);
+    expect(res.headers['set-cookie']).toBeUndefined();
+
+    const session = await register(app);
+    expect(session.status).toBe(201);
+    const token = session.body.data.accessToken;
+    const patch = await request(app)
+      .patch('/api/v1/me')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Ana\u0000' });
+    expect(patch.status).toBe(400);
+    expect(patch.body).toEqual(INVALID_TEXT);
+    expect((await getMe(app, token)).body.data.user.name).toBe(ana.name);
+    expect(error).not.toHaveBeenCalled();
   });
 });
 

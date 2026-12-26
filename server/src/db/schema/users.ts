@@ -43,6 +43,10 @@ export const refreshTokens = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     tokenHash: text('token_hash').notNull().unique(),
+    /** Un inicio de sesión y todas sus rotaciones; el logout la cierra entera. */
+    familyId: uuid('family_id')
+      .notNull()
+      .default(sql`gen_random_uuid()`),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
     createdAt: createdAt(),

@@ -1,4 +1,4 @@
-import { and, eq, isNull, lte } from 'drizzle-orm';
+import { and, eq, lte } from 'drizzle-orm';
 import type { Executor } from '../../config/db';
 import { refreshTokens, users } from '../../db/schema/index';
 
@@ -11,6 +11,15 @@ export async function findUserByEmail(db: Executor, email: string): Promise<User
 
 export async function findUserById(db: Executor, id: string): Promise<UserRow | undefined> {
   const [row] = await db.select().from(users).where(eq(users.id, id)).limit(1);
+  return row;
+}
+
+/**
+ * Bloquea a la usuaria hasta el fin de la transacción. Refresh, logout y reuso la bloquean antes de
+ * tocar sus tokens, así van de a uno. `no key update` no frena las altas que la referencian.
+ */
+export async function lockUser(db: Executor, id: string): Promise<UserRow | undefined> {
+  const [row] = await db.select().from(users).where(eq(users.id, id)).for('no key update');
   return row;
 }
 
@@ -37,7 +46,7 @@ export async function updateUser(
 
 export async function insertRefreshToken(
   db: Executor,
-  values: { userId: string; tokenHash: string; expiresAt: Date },
+  values: { userId: string; tokenHash: string; expiresAt: Date; familyId?: string },
 ): Promise<void> {
   await db.insert(refreshTokens).values(values);
 }
@@ -51,23 +60,19 @@ export async function findRefreshToken(db: Executor, tokenHash: string) {
   return row;
 }
 
-/** Revoca el token si seguía activo. Devuelve true solo si este llamado lo revocó. */
-export async function revokeRefreshToken(
-  db: Executor,
-  tokenHash: string,
-  now: Date,
-): Promise<boolean> {
-  const rows = await db
-    .update(refreshTokens)
-    .set({ revokedAt: now })
-    .where(and(eq(refreshTokens.tokenHash, tokenHash), isNull(refreshTokens.revokedAt)))
-    .returning({ id: refreshTokens.id });
-  return rows.length > 0;
+export async function revokeRefreshToken(db: Executor, id: string, now: Date): Promise<void> {
+  await db.update(refreshTokens).set({ revokedAt: now }).where(eq(refreshTokens.id, id));
 }
 
 /** Logout: se borra en vez de revocarse, así nunca entra en la tolerancia de la rotación. */
-export async function deleteRefreshToken(db: Executor, tokenHash: string): Promise<void> {
-  await db.delete(refreshTokens).where(eq(refreshTokens.tokenHash, tokenHash));
+export async function deleteRefreshTokenFamily(
+  db: Executor,
+  userId: string,
+  familyId: string,
+): Promise<void> {
+  await db
+    .delete(refreshTokens)
+    .where(and(eq(refreshTokens.userId, userId), eq(refreshTokens.familyId, familyId)));
 }
 
 /** Reuso detectado: se borran todos, por la misma razón. */

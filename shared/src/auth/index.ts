@@ -69,21 +69,30 @@ export type RegisterInput = z.infer<typeof registerInputSchema>;
 export type LoginInput = z.infer<typeof loginInputSchema>;
 export type UpdateMeInput = z.infer<typeof updateMeInputSchema>;
 
-export interface PublicUser {
-  id: string;
-  email: string;
-  name: string;
-  theme: Theme;
+/*
+ * Respuestas de la API: lo que no figura acá no sale (spec S12). El client valida con los mismos
+ * esquemas.
+ */
+
+export const publicUserSchema = z.object({
+  id: z.uuid(),
+  email: z.email(),
+  name: z.string(),
+  theme: z.enum(THEMES),
   /** Nulo: el color principal de la app. */
-  accentColor: string | null;
-}
+  accentColor: z.string().nullable(),
+});
 
 /** `GET` y `PATCH /me`. */
-export interface UserResponse {
-  data: { user: PublicUser };
-}
+export const userResponseSchema = z.object({
+  data: z.object({ user: publicUserSchema }),
+});
 
 /** `register`, `login` y `refresh`. El refresh token viaja solo en la cookie. */
-export interface AuthResponse {
-  data: { user: PublicUser; accessToken: string };
-}
+export const authResponseSchema = z.object({
+  data: z.object({ user: publicUserSchema, accessToken: z.string() }),
+});
+
+export type PublicUser = z.infer<typeof publicUserSchema>;
+export type UserResponse = z.infer<typeof userResponseSchema>;
+export type AuthResponse = z.infer<typeof authResponseSchema>;
