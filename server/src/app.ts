@@ -10,6 +10,7 @@ import { rejectForeignOrigins } from './core/middleware/origin-guard';
 import { requireAuth } from './core/middleware/require-auth';
 import { createAuthRouter } from './modules/auth/auth.routes';
 import { PASSWORD_COST } from './modules/auth/password';
+import { createCoursesRouter } from './modules/courses/courses.routes';
 import { createHealthRouter } from './modules/health/health.routes';
 import { createMeRouter } from './modules/me/me.routes';
 
@@ -38,7 +39,7 @@ export function createApp(deps: AppDeps = {}): Express {
   // escribe el cliente y no se le cree.
   app.set('trust proxy', process.env.VERCEL ? 1 : false);
   app.use(helmet());
-  app.use(['/api/v1/auth', '/api/v1/me'], noStore);
+  app.use(['/api/v1/auth', '/api/v1/me', '/api/v1/courses'], noStore);
   app.use(rejectForeignOrigins(env.CORS_ALLOWED_ORIGINS));
   app.use(cors({ origin: env.CORS_ALLOWED_ORIGINS, credentials: true }));
   app.use(express.json({ limit: '100kb' }));
@@ -54,6 +55,7 @@ export function createApp(deps: AppDeps = {}): Express {
     }),
   );
   api.use('/me', ...teacherGuards, createMeRouter());
+  api.use('/courses', ...teacherGuards, createCoursesRouter());
   app.use('/api/v1', api);
 
   app.use(notFound);

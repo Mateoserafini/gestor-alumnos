@@ -1,11 +1,46 @@
 import type { PublicUser } from '@gestora/shared/auth';
 import { sql } from 'drizzle-orm';
 import { getDb } from '../config/db';
+import { grades, students } from '../db/schema/index';
 import { registerUser } from '../modules/auth/auth.service';
 
 /** Vacía las cuentas (y en cascada todo lo que cuelga de ellas) y los contadores de rate limit. */
 export async function resetTables(): Promise<void> {
   await getDb().execute(sql`truncate table users, rate_limits cascade`);
+}
+
+/** Alumno inventado, directo en la base. */
+export async function createStudent(
+  courseId: string,
+  { archived = false }: { archived?: boolean } = {},
+): Promise<string> {
+  const [row] = await getDb()
+    .insert(students)
+    .values({
+      courseId,
+      firstName: 'Alumno',
+      lastName: 'Inventado',
+      archivedAt: archived ? new Date() : null,
+    })
+    .returning({ id: students.id });
+  return row!.id;
+}
+
+/** Carga un casillero de evaluación directo en la base; `'absent'` es "Ausente". */
+export async function createGrade(
+  studentId: string,
+  nucleus: number,
+  value: number | 'absent' = 8,
+): Promise<void> {
+  await getDb()
+    .insert(grades)
+    .values({
+      studentId,
+      nucleus,
+      attempt: 'exam',
+      score: value === 'absent' ? null : value,
+      absent: value === 'absent',
+    });
 }
 
 /**
