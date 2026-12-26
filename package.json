@@ -10,7 +10,8 @@
     "dev": "pnpm --parallel --filter server --filter client dev",
     "typecheck": "pnpm -r typecheck && tsc -p e2e",
     "lint": "eslint .",
-    "test": "pnpm -r test",
+    "test": "pnpm -r test && node --test \"scripts/**/*.test.mjs\"",
+    "build:vercel": "node scripts/build-vercel.mjs",
     "db:up": "docker compose up -d --wait",
     "db:migrate": "pnpm --filter server db:migrate && pnpm --filter server db:migrate:test",
     "db:seed": "pnpm --filter server db:seed",
@@ -20,6 +21,7 @@
   "devDependencies": {
     "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
     "prettier": "^3.10.3",
     "typescript": "~6.0.3",
