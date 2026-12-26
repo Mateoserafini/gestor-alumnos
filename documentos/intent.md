@@ -2,7 +2,7 @@
 
 Aplicación web para que una profesora de secundario organice sus cursos, sus alumnos y las notas de cada uno, desde la notebook o el celular.
 
-> **Estado:** etapa de documentación. No hay nada implementado.
+> **Estado:** fases 0 a 4 construidas en local; nada publicado. Qué está y qué falta: [`roadmap.md`](./roadmap.md).
 > **Cómo leer:** **Confirmado** = lo dijiste vos · **Propuesto** = recomendación todavía sin aprobar · **Por definir** = pregunta abierta, con su número (P7, P9…), al final.
 
 ## 1. Para quién y qué problema resuelve
@@ -11,7 +11,7 @@ Aplicación web para que una profesora de secundario organice sus cursos, sus al
 | :--- | :--- | :--- |
 | Usuaria principal | Una profesora de secundario, conocida tuya, que trabaja en varios colegios | Confirmado |
 | Otras usuarias | Otras profesoras, si les sirve | Confirmado |
-| Datos de cada usuaria | Cada cuenta ve solo sus cursos, alumnos y notas | Propuesto (P9) |
+| Datos de cada usuaria | Cada cuenta ve solo sus cursos, alumnos y notas | Confirmado |
 | Problema | Agendar alumnos por curso y llevar sus notas por núcleo, con evaluación y recuperatorios, en un solo lugar | Confirmado |
 
 ## 2. Cómo se usa
@@ -88,6 +88,11 @@ Aplicación web para que una profesora de secundario organice sus cursos, sus al
 | En el teléfono, el formulario ocupa la pantalla | Propuesto |
 | Cargar una nota con la menor cantidad posible de clics, también con teclado | Propuesto |
 | Guardar solo los datos necesarios de los alumnos (son menores) | Propuesto |
+| Diseño visual: [`DESIGN.md`](./DESIGN.md) | Confirmado |
+
+### Seguridad
+
+**Confirmado:** los datos son privados y se valida y protege todo el sistema. En tus palabras: "Todo tiene que estar validado, perfecto, todo lo que entra, todo lo que sale", "que no haya SQL Injections" y "también cifra las contraseñas". La validación es con Zod. Cómo se cumple: [`spec.md` §5](./spec.md#5-seguridad).
 
 ## 6. Fuera de la v1
 
@@ -110,7 +115,7 @@ Los números no se reutilizan: los que faltan ya se respondieron ([sesión 01](.
 | # | Pregunta | Mientras tanto se asume (Propuesto) | Afecta |
 | :--- | :--- | :--- | :--- |
 | P7 | ¿Qué pasa cuando termina el ciclo lectivo? Por ejemplo, ¿copiar un curso al año siguiente? | Se archiva el curso viejo y se crea uno nuevo | spec |
-| P9 | Si la usa otra profesora, ¿alcanza con cuentas separadas o necesitan compartir un curso? | Cuentas separadas | spec |
+| P9 | Ya confirmaste que cada una ve solo lo suyo. ¿Alguna vez necesitan compartir un curso? | No se comparten | spec |
 | P12 | ¿Quiere exportar las notas (Excel, PDF)? | No en v1 | spec |
 
 Detalle técnico: [`spec.md`](./spec.md). Lo que falta hacer: [`pendientes.md`](./pendientes.md).

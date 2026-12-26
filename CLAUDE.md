@@ -7,6 +7,8 @@ App web (PWA) para que profesoras de secundario lleven sus cursos, alumnos y not
 - `documentos/intent.md`: qué es, alcance, reglas de calificación, experiencia de uso y preguntas abiertas.
 - `documentos/spec.md`: stack, datos, API, seguridad, privacidad, pruebas y despliegue.
 - `documentos/pendientes.md`: qué falta, bugs y deuda técnica.
+- `documentos/roadmap.md`: fases y estado.
+- `documentos/DESIGN.md`: diseño visual aprobado; la UI lo sigue.
 - `documentos/README.md`: índice.
 
 ## Cómo mantener este archivo *(Confirmado)*
@@ -14,6 +16,26 @@ App web (PWA) para que profesoras de secundario lleven sus cursos, alumnos y not
 - Máximo 100 líneas, lo más corto posible.
 - Solo va lo que no está en ninguna otra parte y sin lo cual te equivocarías. Lo específico va a las fuentes de verdad; no se repite acá.
 - Los comandos se agregan cuando existan y funcionen.
+
+## Comandos
+
+```text
+pnpm install
+pnpm db:up        # Postgres en Docker
+pnpm db:migrate   # gestor_dev y gestor_test
+pnpm db:seed      # rehace la cuenta demo
+pnpm dev          # server y client
+pnpm test         # Vitest; necesita la base levantada
+pnpm e2e          # Playwright
+pnpm gate         # typecheck, lint, test y e2e
+pnpm --filter server db:generate   # migración nueva tras cambiar el esquema
+```
+
+## Al tocar el server
+
+- Toda ruta responde con `endpoint()` y sus esquemas de `shared/`; las de datos se montan detrás de `teacherGuards` (`app.ts`).
+- Toda escritura de notas toma primero el curso con `lockCourse` (ya lo hace `writeStudent`).
+- Lo que asigna posiciones de cursos toma primero a la profesora (`writePanel`): el orden es profesora y después cursos.
 
 ## Preguntar antes que decidir
 
@@ -51,6 +73,6 @@ App web (PWA) para que profesoras de secundario lleven sus cursos, alumnos y not
 ## Skills
 
 - En un clon nuevo: `npx skills install -a claude-code` (con `--copy` si fallan los enlaces simbólicos).
-- La UI se revisa con `impeccable` *(Confirmado)*. Antes del primer uso preguntá: descarga un binario en `~/.impeccable`.
+- La UI se revisa con `impeccable` *(Confirmado)*; su binario en `~/.impeccable` se aprobó junto con el roadmap.
 - No ejecutes instaladores de hooks de ninguna skill (ej. `install-hook.mjs` de `hallmark`) salvo que Mateo lo pida.
 - `neon-postgres`: no traigas la cadena de conexión ni la escribas en `.env`; ese secreto lo carga Mateo.
