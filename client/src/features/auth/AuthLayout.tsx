@@ -2,6 +2,9 @@ import { Folder } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Card } from '../../core/components/Card';
 
+export const LINK_CLASS =
+  'inline-flex min-h-11 items-center rounded-field px-1 font-semibold text-accent underline';
+
 /** Pantallas sin sesión: la marca y una sola hoja. */
 export function AuthLayout({ children }: { children: ReactNode }) {
   return (

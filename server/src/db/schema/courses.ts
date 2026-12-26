@@ -21,7 +21,8 @@ export const courses = pgTable(
     id: id(),
     userId: uuid('user_id')
       .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
+      // `on update`: al reclamar una cuenta sin verificar cambia su id (`claimAccount`).
+      .references(() => users.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
     school: varchar('school', { length: SCHOOL_MAX_LENGTH }).notNull(),
     subject: varchar('subject', { length: SUBJECT_MAX_LENGTH }),
     gradeDivision: varchar('grade_division', { length: GRADE_DIVISION_MAX_LENGTH }).notNull(),

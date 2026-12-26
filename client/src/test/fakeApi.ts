@@ -4,6 +4,7 @@ export const TEACHER = {
   id: '3f8a1c52-0d4e-4b7a-9a31-6f2f5f0c9b11',
   email: 'ana@example.com',
   name: 'Ana Inventada',
+  emailVerified: true,
   theme: 'light' as const,
   accentColor: null as string | null,
 };
@@ -25,6 +26,9 @@ export const failure = (
 
 export const noSession = () => failure(401, 'INVALID_SESSION', 'La sesión expiró.');
 
+export const authConfig = (over: object = {}) =>
+  json(200, { data: { register: true, passwordReset: true, google: null, ...over } });
+
 type Handler = (init: RequestInit) => Response | Promise<Response>;
 
 /** `fetch` falso: una respuesta por ruta (relativa a /api/v1), que cada prueba puede pisar. */
@@ -32,6 +36,8 @@ export function fakeApi(routes: Record<string, Handler> = {}) {
   const handlers: Record<string, Handler> = {
     '/auth/refresh': noSession,
     '/auth/logout': () => json(204),
+    // El ingreso y el registro preguntan qué hay disponible: por defecto, mails y sin Google.
+    '/auth/config': () => authConfig(),
     // El panel pide los cursos apenas hay sesión: por defecto, ninguno.
     '/courses': () => json(200, { data: { courses: [] } }),
     ...routes,

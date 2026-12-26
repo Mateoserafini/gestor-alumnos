@@ -1,8 +1,11 @@
 import { lazy, Suspense, type ReactNode } from 'react';
 import { Route, Routes } from 'react-router';
+import { ForgotPasswordPage } from '../features/auth/ForgotPasswordPage';
 import { GuestOnly, RequireAuth } from '../features/auth/guards';
 import { LoginPage } from '../features/auth/LoginPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
+import { ResetPasswordPage } from '../features/auth/ResetPasswordPage';
+import { VerifyEmailPage } from '../features/auth/VerifyEmailPage';
 import { GradeSaves } from '../features/students/gradeSaves';
 import { NotFoundPage } from './NotFoundPage';
 
@@ -38,7 +41,11 @@ export function AppRoutes() {
       <Route element={<GuestOnly />}>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       </Route>
+      {/* Los links de los mails andan con o sin sesión. */}
+      <Route path="/verify-email" element={<VerifyEmailPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
       {/* Las pantallas privadas van acá adentro: ya salen con encabezado y menú. */}
       <Route element={<RequireAuth />}>
         {/* Las notas por guardar sobreviven al cambiar de pantalla. */}

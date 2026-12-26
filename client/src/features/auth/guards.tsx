@@ -6,6 +6,7 @@ import { Skeleton } from '../../core/components/Skeleton';
 import { UnsavedProvider } from '../../core/navigation/unsaved';
 import { AuthLayout } from './AuthLayout';
 import { useAuth } from './AuthProvider';
+import { CheckEmailPage } from './CheckEmailPage';
 import { returnPath } from './returnPath';
 import { UserMenu } from './UserMenu';
 
@@ -57,6 +58,8 @@ export function RequireAuth() {
         />
       );
     case 'authenticated':
+      // Sin verificar el email no hay datos que pedir: el server respondería 403.
+      if (!state.user.emailVerified) return <CheckEmailPage email={state.user.email} />;
       return (
         <UnsavedProvider key={state.user.id}>
           <AppShell userMenu={<UserMenu user={state.user} />}>

@@ -32,13 +32,20 @@ export default defineConfig({
   // pruebas no pueden escribir ahí. Si los puertos están ocupados, Playwright avisa y no corre.
   webServer: [
     {
-      command: 'pnpm --filter server db:migrate:test && pnpm --filter server exec tsx src/main.ts',
+      // El server de siempre, con los mails en memoria para poder leer sus links.
+      command:
+        'pnpm --filter server db:migrate:test && pnpm --filter server exec tsx src/test/e2e-server.ts',
       url: `http://localhost:${API_PORT}/api/v1/health`,
       env: {
         NODE_ENV: 'development',
         PORT: API_PORT,
         DATABASE_URL: TEST_DATABASE_URL,
         CORS_ALLOWED_ORIGINS: CLIENT_URL,
+        APP_URL: CLIENT_URL,
+        // Vacías cuentan como ausentes: nunca sale un mail de verdad.
+        RESEND_API_KEY: '',
+        MAIL_FROM: '',
+        GOOGLE_CLIENT_ID: '',
       },
       reuseExistingServer: false,
       cwd: '..',

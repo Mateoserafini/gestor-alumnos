@@ -168,8 +168,8 @@ export function createApiClient(fetchFn: typeof fetch = (...args) => fetch(...ar
     refresh,
     endSession,
     async signIn(
-      path: '/auth/login' | '/auth/register',
-      input: LoginInput | RegisterInput,
+      path: '/auth/login' | '/auth/register' | '/auth/google',
+      input: LoginInput | RegisterInput | { credential: string },
     ): Promise<void> {
       const response = await send(path, authResponseSchema, { method: 'POST', body: input });
       refreshing = null;

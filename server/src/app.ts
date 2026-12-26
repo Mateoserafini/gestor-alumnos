@@ -2,15 +2,19 @@ import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { type Express, type RequestHandler, Router } from 'express';
 import helmet from 'helmet';
+import type { JWTVerifyGetKey } from 'jose';
 import { pingDb } from './config/db';
-import { getEnv } from './config/env';
+import { getEnv, isProduction } from './config/env';
 import { errorHandler } from './core/middleware/error-handler';
 import { noStore, requireJson } from './core/middleware/http-guards';
 import { notFound } from './core/middleware/not-found';
 import { rejectForeignOrigins } from './core/middleware/origin-guard';
 import { accountRateLimit } from './core/middleware/rate-limit';
 import { requireAuth } from './core/middleware/require-auth';
+import { requireVerified } from './core/middleware/require-verified';
 import { createAuthRouter } from './modules/auth/auth.routes';
+import { createGoogleVerifier } from './modules/auth/google-verifier';
+import { mailerFor, type Mailer } from './modules/auth/mailer';
 import { PASSWORD_COST } from './modules/auth/password';
 import { createCoursesRouter } from './modules/courses/courses.routes';
 import { createHealthRouter } from './modules/health/health.routes';
@@ -23,6 +27,10 @@ export interface AppDeps {
   now?: () => Date;
   /** Costo de bcrypt; solo los tests lo bajan. */
   passwordCost?: number;
+  /** `null`: sin envío de mails. Sin él, según las variables de entorno. */
+  mailer?: Mailer | null;
+  /** `null`: sin ingreso con Google. Sin él, según GOOGLE_CLIENT_ID. */
+  google?: { clientId: string; jwks?: JWTVerifyGetKey } | null;
 }
 
 export function createApp(deps: AppDeps = {}): Express {
@@ -50,8 +58,13 @@ export function createApp(deps: AppDeps = {}): Express {
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
 
-  // Lo que exigen los módulos de datos. La fase 5 suma `requireVerified` acá (spec §4).
-  const teacherGuards: RequestHandler[] = [requireAuth, accountRateLimit()];
+  // Con sesión: el perfil. Los módulos de datos exigen además el email verificado (spec §4).
+  const sessionGuards: RequestHandler[] = [requireAuth, accountRateLimit()];
+  const teacherGuards: RequestHandler[] = [...sessionGuards, requireVerified];
+
+  const mailer = deps.mailer === undefined ? mailerFor(env, isProduction()) : deps.mailer;
+  const clientId = env.GOOGLE_CLIENT_ID;
+  const google = deps.google === undefined ? (clientId ? { clientId } : null) : deps.google;
 
   const api = Router();
   api.use(createHealthRouter(deps.pingDb ?? pingDb));
@@ -60,9 +73,12 @@ export function createApp(deps: AppDeps = {}): Express {
     createAuthRouter({
       passwordCost: deps.passwordCost ?? PASSWORD_COST,
       now: deps.now ?? (() => new Date()),
+      mailer,
+      appUrl: env.APP_URL,
+      google: google && { clientId: google.clientId, verify: createGoogleVerifier(google) },
     }),
   );
-  api.use('/me', ...teacherGuards, createMeRouter());
+  api.use('/me', ...sessionGuards, createMeRouter());
   api.use('/courses', ...teacherGuards, createCoursesRouter());
   api.use('/students', ...teacherGuards, createStudentsRouter());
   app.use('/api/v1', api);

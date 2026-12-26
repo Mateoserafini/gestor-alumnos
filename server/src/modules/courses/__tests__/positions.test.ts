@@ -3,7 +3,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { getDb } from '../../../config/db';
 import { courses } from '../../../db/schema/index';
-import { resetTables } from '../../../test/helpers';
+import { resetTables, verifyEmailOf } from '../../../test/helpers';
 import { app, call, createCourseAs, createStudentAs } from '../../../test/teaching';
 import { cookieOf, refresh, register } from '../../auth/__tests__/http';
 
@@ -16,6 +16,7 @@ beforeEach(async () => {
   const session = await register(app);
   token = session.body.data.accessToken;
   userId = session.body.data.user.id;
+  await verifyEmailOf(userId);
   cookie = cookieOf(session);
 });
 

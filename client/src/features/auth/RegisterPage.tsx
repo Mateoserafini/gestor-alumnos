@@ -6,6 +6,8 @@ import { PasswordField } from '../../core/components/PasswordField';
 import { TextField } from '../../core/components/TextField';
 import { AuthLayout } from './AuthLayout';
 import { useAuth } from './AuthProvider';
+import { GoogleSignIn } from './GoogleSignIn';
+import { useAuthConfig } from './useAuthConfig';
 import { useAuthForm } from './useAuthForm';
 import { useTitle } from '../../core/navigation/useTitle';
 
@@ -13,36 +15,42 @@ export function RegisterPage() {
   useTitle('Creá tu cuenta');
   const { register } = useAuth();
   const { state } = useLocation();
+  const available = useAuthConfig().data?.register ?? true;
   const { errors, formError, pending, formProps } = useAuthForm(registerInputSchema, register);
 
   return (
     <AuthLayout>
       <h2 className="mb-5 text-xl font-bold">Creá tu cuenta</h2>
-      <form className="flex flex-col gap-4" {...formProps}>
-        <TextField id="name" name="name" label="Nombre" autoComplete="name" error={errors.name} />
-        <TextField
-          id="email"
-          name="email"
-          label="Email"
-          type="email"
-          autoComplete="username"
-          autoCapitalize="none"
-          spellCheck={false}
-          error={errors.email}
-        />
-        <PasswordField
-          id="password"
-          name="password"
-          label="Contraseña"
-          autoComplete="new-password"
-          description={`Al menos ${PASSWORD_MIN_LENGTH} caracteres.`}
-          error={errors.password}
-        />
-        {formError && <Notice tone="error">{formError}</Notice>}
-        <Button type="submit" loading={pending} className="mt-2">
-          Crear cuenta
-        </Button>
-      </form>
+      {available ? (
+        <form className="flex flex-col gap-4" {...formProps}>
+          <TextField id="name" name="name" label="Nombre" autoComplete="name" error={errors.name} />
+          <TextField
+            id="email"
+            name="email"
+            label="Email"
+            type="email"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            error={errors.email}
+          />
+          <PasswordField
+            id="password"
+            name="password"
+            label="Contraseña"
+            autoComplete="new-password"
+            description={`Al menos ${PASSWORD_MIN_LENGTH} caracteres.`}
+            error={errors.password}
+          />
+          {formError && <Notice tone="error">{formError}</Notice>}
+          <Button type="submit" loading={pending} className="mt-2">
+            Crear cuenta
+          </Button>
+        </form>
+      ) : (
+        <Notice>Crear una cuenta con email todavía no está disponible.</Notice>
+      )}
+      <GoogleSignIn />
       <p className="mt-3 text-sm">
         ¿Ya tenés cuenta?{' '}
         <Link

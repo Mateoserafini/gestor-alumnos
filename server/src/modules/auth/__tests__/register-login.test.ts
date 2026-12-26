@@ -15,6 +15,7 @@ const publicAna = {
   id: expect.any(String),
   email: ana.email,
   name: ana.name,
+  emailVerified: false,
   theme: 'light',
   accentColor: null,
 };

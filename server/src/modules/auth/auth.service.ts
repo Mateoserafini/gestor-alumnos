@@ -1,7 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import type { LoginInput, PublicUser, RegisterInput, Theme } from '@gestora/shared/auth';
 import { type Executor, getDb, isUniqueViolation } from '../../config/db';
 import { AppError } from '../../core/errors/app-error';
 import * as repo from './auth.repository';
+import type { GoogleIdentity } from './google-verifier';
 import { hashPassword, unmatchableHash, verifyPassword } from './password';
 import {
   hashToken,
@@ -29,6 +31,7 @@ export function toPublicUser(user: repo.UserRow): PublicUser {
     id: user.id,
     email: user.email,
     name: user.name,
+    emailVerified: user.emailVerified,
     theme: user.theme as Theme,
     accentColor: user.accentColor,
   };
@@ -80,16 +83,82 @@ export async function loginUser(
   input: LoginInput,
   { passwordCost, now }: CredentialsOptions,
 ): Promise<Session> {
-  const db = getDb();
-  const user = await repo.findUserByEmail(db, input.email);
+  const user = await repo.findUserByEmail(getDb(), input.email);
   const matches = await verifyPassword(
     input.password,
     user?.passwordHash ?? unmatchableHash(passwordCost),
   );
-  if (!user || !matches) {
-    throw new AppError(401, 'INVALID_CREDENTIALS', 'Email o contraseña incorrectos.');
+  if (!user || !matches) throw invalidCredentials();
+  return getDb().transaction(async (tx) => {
+    // Si la contraseña cambió mientras se comprobaba (recuperación o Google), no hay sesión.
+    const current = await repo.lockUserWithPassword(tx, user.id);
+    if (current?.passwordHash !== user.passwordHash) throw invalidCredentials();
+    return issueSession(tx, current, now);
+  });
+}
+
+const invalidCredentials = () =>
+  new AppError(401, 'INVALID_CREDENTIALS', 'Email o contraseña incorrectos.');
+
+/**
+ * Quien prueba que el email es suyo (link de recuperación o Google) se queda con la cuenta: se
+ * cierran las sesiones y los links anteriores. Si nunca se había verificado, pudo crearla otra
+ * persona: además cambia de id, así tampoco sirve un access token ya emitido (los cursos la siguen).
+ */
+export async function claimAccount(
+  db: Executor,
+  user: repo.UserRow,
+  values: { passwordHash: string | null; googleId?: string; name?: string },
+): Promise<repo.UserRow> {
+  await repo.deleteSessionsAndMailTokens(db, user.id);
+  const claimed = await repo.updateUser(db, user.id, {
+    ...values,
+    ...(!user.emailVerified && { id: randomUUID(), emailVerified: true }),
+  });
+  return claimed!;
+}
+
+export const googleRejected = () =>
+  new AppError(
+    401,
+    'GOOGLE_REJECTED',
+    'No se pudo iniciar sesión con Google. Recargá la página y probá de nuevo.',
+  );
+
+/** Primero por el id de Google y después por el email, que Google ya verificó. */
+async function googleAccount(db: Executor, identity: GoogleIdentity): Promise<repo.UserRow> {
+  const { googleId, email, name } = identity;
+  const linked = await repo.findUserByGoogleId(db, googleId);
+  if (linked) return linked;
+  const found = await repo.findUserByEmail(db, email);
+  if (!found) return repo.insertUser(db, { email, name, googleId, emailVerified: true });
+  const user = await repo.lockUser(db, found.id);
+  // Otro ingreso a la vez la reclamó y cambió de id: se busca de nuevo.
+  if (!user) return googleAccount(db, identity);
+  // Ya enlazada a otra cuenta de Google: no se vuelve a enlazar en silencio.
+  if (user.googleId && user.googleId !== googleId) throw googleRejected();
+  if (user.googleId) return user;
+  if (user.emailVerified) return (await repo.updateUser(db, user.id, { googleId }))!;
+  return claimAccount(db, user, { googleId, name, passwordHash: null });
+}
+
+export async function googleSignIn(
+  identity: GoogleIdentity,
+  now: Date,
+  retry = true,
+): Promise<Session> {
+  try {
+    return await getDb().transaction(async (tx) =>
+      issueSession(tx, await googleAccount(tx, identity), now),
+    );
+  } catch (err) {
+    // Otro primer ingreso a la vez creó la cuenta: ahora se la encuentra.
+    const raced =
+      isUniqueViolation(err, 'users_email_unique') ||
+      isUniqueViolation(err, 'users_google_id_unique');
+    if (raced && retry) return googleSignIn(identity, now, false);
+    throw err;
   }
-  return issueSession(db, user, now);
 }
 
 /** Un token rotado hace menos de esto se acepta otra vez (respuesta abortada, dos pestañas). */

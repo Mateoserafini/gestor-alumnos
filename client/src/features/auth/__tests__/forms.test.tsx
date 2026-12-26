@@ -29,15 +29,16 @@ const name = () => screen.getByLabelText('Nombre');
 const sent = (init: RequestInit | undefined) => JSON.parse(String(init?.body));
 
 describe('/login', () => {
-  it('sirve para el gestor de contraseñas y no ofrece lo que todavía no existe', async () => {
+  it('sirve para el gestor de contraseñas y ofrece recuperarla', async () => {
     await setup('/login');
     expect(email()).toHaveAttribute('type', 'email');
     expect(email()).toHaveAttribute('autocomplete', 'username');
     expect(email()).toHaveAttribute('name', 'email');
     expect(password()).toHaveAttribute('autocomplete', 'current-password');
     expect(password()).toHaveAttribute('name', 'password');
-    expect(screen.queryByText(/olvid|recuper|google/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/google/i)).not.toBeInTheDocument();
     expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+      '/forgot-password',
       '/register',
     ]);
   });

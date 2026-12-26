@@ -15,6 +15,11 @@ const PUBLIC = [
   'post /api/v1/auth/login',
   'post /api/v1/auth/refresh',
   'post /api/v1/auth/logout',
+  'get /api/v1/auth/config',
+  'post /api/v1/auth/google',
+  'post /api/v1/auth/verify-email',
+  'post /api/v1/auth/forgot-password',
+  'post /api/v1/auth/reset-password',
 ];
 const PRIVATE = routes.filter((route) => !PUBLIC.includes(nameOf(route)));
 
@@ -39,8 +44,10 @@ const MIDDLEWARE = [
   '/api/v1/me <anonymous>', // accountRateLimit
   '/api/v1/courses requireAuth',
   '/api/v1/courses <anonymous>',
+  '/api/v1/courses requireVerified',
   '/api/v1/students requireAuth',
   '/api/v1/students <anonymous>',
+  '/api/v1/students requireVerified',
   '/ notFound',
   '/ errorHandler',
 ];
@@ -90,6 +97,41 @@ describe('rutas montadas', () => {
       expect(res.headers['cache-control']).toBe('no-store');
     },
   );
+});
+
+describe('email sin verificar', () => {
+  /** Lo que una cuenta sin verificar sí puede usar con su sesión. Sumar algo es de seguridad. */
+  const WITHOUT_VERIFYING = [
+    'get /api/v1/me',
+    'patch /api/v1/me',
+    'post /api/v1/auth/resend-verification',
+  ];
+  const DATA = PRIVATE.filter((route) => !WITHOUT_VERIFYING.includes(nameOf(route)));
+
+  it.each(DATA.map((route) => [nameOf(route), route] as const))(
+    '%s responde 403 EMAIL_NOT_VERIFIED',
+    async (_name, { method, path }) => {
+      const { token } = await createTeacher({ verified: false });
+      const res = await request(app)
+        [method](concrete(path))
+        .set('Authorization', `Bearer ${token}`)
+        .send({});
+      expect(res.status).toBe(403);
+      expect(res.body).toEqual({
+        error: {
+          code: 'EMAIL_NOT_VERIFIED',
+          message: 'Verificá tu email para continuar.',
+          details: [],
+        },
+      });
+      expect(await getDb().select().from(courses)).toEqual([]);
+    },
+  );
+
+  it('son todas las de cursos, alumnos y notas', () => {
+    expect(DATA.length).toBeGreaterThanOrEqual(15);
+    for (const route of DATA) expect(route.path).toMatch(/^\/api\/v1\/(courses|students)/);
+  });
 });
 
 describe('matriz de acceso entre dos profesoras', () => {
@@ -221,6 +263,7 @@ describe('matriz de acceso entre dos profesoras', () => {
       'get /api/v1/courses',
       'get /api/v1/me',
       'patch /api/v1/me',
+      'post /api/v1/auth/resend-verification',
       'post /api/v1/courses',
       'put /api/v1/courses/order',
     ]);

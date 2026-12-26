@@ -4,8 +4,9 @@ import { Button } from '../../core/components/Button';
 import { Notice } from '../../core/components/Notice';
 import { PasswordField } from '../../core/components/PasswordField';
 import { TextField } from '../../core/components/TextField';
-import { AuthLayout } from './AuthLayout';
+import { AuthLayout, LINK_CLASS } from './AuthLayout';
 import { useAuth } from './AuthProvider';
+import { GoogleSignIn } from './GoogleSignIn';
 import { useAuthForm } from './useAuthForm';
 import { useTitle } from '../../core/navigation/useTitle';
 
@@ -48,11 +49,15 @@ export function LoginPage() {
           autoComplete="current-password"
           error={errors.password}
         />
+        <Link to="/forgot-password" className={`${LINK_CLASS} -mt-3 self-start text-sm`}>
+          ¿Olvidaste tu contraseña?
+        </Link>
         {formError && <Notice tone="error">{formError}</Notice>}
         <Button type="submit" loading={pending} className="mt-2">
           Entrar
         </Button>
       </form>
+      <GoogleSignIn />
       <p className="mt-3 text-sm">
         ¿No tenés cuenta?{' '}
         <Link

@@ -15,6 +15,13 @@
       "when": 1798249266153,
       "tag": "0001_conscious_punisher",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798302670237,
+      "tag": "0002_boring_namorita",
+      "breakpoints": true
     }
   ]
 }

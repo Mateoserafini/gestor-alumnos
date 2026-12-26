@@ -35,6 +35,18 @@ export const users = pgTable(
   ],
 );
 
+/** Un link vigente por cuenta: pedir otro reemplaza al anterior. Solo se guarda el hash. */
+const mailToken = () => ({
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull().unique(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+});
+
+export const emailVerificationTokens = pgTable('email_verification_tokens', mailToken());
+export const passwordResetTokens = pgTable('password_reset_tokens', mailToken());
+
 export const refreshTokens = pgTable(
   'refresh_tokens',
   {

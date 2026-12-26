@@ -1,8 +1,13 @@
-import { and, eq, getTableColumns, lte } from 'drizzle-orm';
+import { and, eq, getTableColumns, gt, lte } from 'drizzle-orm';
 import type { Executor } from '../../config/db';
-import { refreshTokens, users } from '../../db/schema/index';
+import {
+  emailVerificationTokens,
+  passwordResetTokens,
+  refreshTokens,
+  users,
+} from '../../db/schema/index';
 
-/** Todo menos el hash de la contraseña: solo `findUserByEmail`, para el login, lo lee. */
+/** Todo menos el hash de la contraseña: solo el login lo necesita. */
 const { passwordHash: _passwordHash, ...accountColumns } = getTableColumns(users);
 
 export type UserRow = Omit<typeof users.$inferSelect, 'passwordHash'>;
@@ -30,9 +35,28 @@ export async function lockUser(db: Executor, id: string): Promise<UserRow | unde
   return row;
 }
 
+export async function findUserByGoogleId(
+  db: Executor,
+  googleId: string,
+): Promise<UserRow | undefined> {
+  const [row] = await db
+    .select(accountColumns)
+    .from(users)
+    .where(eq(users.googleId, googleId))
+    .limit(1);
+  return row;
+}
+
+/** Como `lockUser`, con el hash: el login lo vuelve a mirar antes de abrir la sesión. */
+export async function lockUserWithPassword(db: Executor, id: string) {
+  const [row] = await db.select().from(users).where(eq(users.id, id)).for('no key update');
+  return row;
+}
+
 export async function insertUser(
   db: Executor,
-  values: { name: string; email: string; passwordHash: string },
+  values: Pick<typeof users.$inferInsert, 'name' | 'email'> &
+    Partial<Pick<typeof users.$inferInsert, 'passwordHash' | 'googleId' | 'emailVerified'>>,
 ): Promise<UserRow> {
   const [row] = await db.insert(users).values(values).returning(accountColumns);
   return row!;
@@ -41,7 +65,12 @@ export async function insertUser(
 export async function updateUser(
   db: Executor,
   id: string,
-  values: Partial<Pick<UserRow, 'name' | 'theme' | 'accentColor'>>,
+  values: Partial<
+    Pick<
+      typeof users.$inferInsert,
+      'id' | 'name' | 'theme' | 'accentColor' | 'passwordHash' | 'googleId' | 'emailVerified'
+    >
+  >,
 ): Promise<UserRow | undefined> {
   const [row] = await db
     .update(users)
@@ -95,4 +124,55 @@ export async function deleteExpiredRefreshTokens(
   await db
     .delete(refreshTokens)
     .where(and(eq(refreshTokens.userId, userId), lte(refreshTokens.expiresAt, now)));
+}
+
+/** Las dos tablas de links por mail tienen la misma forma. */
+export type MailTokenTable = typeof emailVerificationTokens | typeof passwordResetTokens;
+
+export async function saveMailToken(
+  db: Executor,
+  table: MailTokenTable,
+  { userId, tokenHash, expiresAt }: { userId: string; tokenHash: string; expiresAt: Date },
+): Promise<void> {
+  await db
+    .insert(table)
+    .values({ userId, tokenHash, expiresAt })
+    .onConflictDoUpdate({ target: table.userId, set: { tokenHash, expiresAt } });
+}
+
+const alive = (table: MailTokenTable, tokenHash: string, now: Date) =>
+  and(eq(table.tokenHash, tokenHash), gt(table.expiresAt, now));
+
+export async function findMailTokenOwner(
+  db: Executor,
+  table: MailTokenTable,
+  tokenHash: string,
+  now: Date,
+): Promise<string | undefined> {
+  const [row] = await db
+    .select({ userId: table.userId })
+    .from(table)
+    .where(alive(table, tokenHash, now));
+  return row?.userId;
+}
+
+/** Borra y dice si estaba: de dos pedidos a la vez, lo consume uno solo. */
+export async function consumeMailToken(
+  db: Executor,
+  table: MailTokenTable,
+  tokenHash: string,
+  now: Date,
+): Promise<boolean> {
+  const rows = await db
+    .delete(table)
+    .where(alive(table, tokenHash, now))
+    .returning({ userId: table.userId });
+  return rows.length > 0;
+}
+
+export async function deleteSessionsAndMailTokens(db: Executor, userId: string): Promise<void> {
+  await deleteAllRefreshTokens(db, userId);
+  for (const table of [emailVerificationTokens, passwordResetTokens]) {
+    await db.delete(table).where(eq(table.userId, userId));
+  }
 }

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { verifyFromCheckEmail } from './mail';
 
 // Todo inventado; cada corrida usa cuentas distintas.
 const PASSWORD = 'clave-de-prueba-123';
@@ -9,6 +10,7 @@ async function register(page: Page, email: string) {
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Contraseña', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Crear cuenta' }).click();
+  await verifyFromCheckEmail(page, email);
   await expect(page.getByRole('heading', { name: 'Todavía no tenés cursos' })).toBeVisible();
 }
 

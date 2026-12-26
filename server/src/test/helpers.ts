@@ -2,6 +2,7 @@ import type { PublicUser } from '@gestora/shared/auth';
 import { sql } from 'drizzle-orm';
 import { getDb } from '../config/db';
 import { grades, students } from '../db/schema/index';
+import { updateUser } from '../modules/auth/auth.repository';
 import { registerUser } from '../modules/auth/auth.service';
 
 /** Vacía las cuentas (y en cascada todo lo que cuelga de ellas) y los contadores de rate limit. */
@@ -43,11 +44,18 @@ export async function createGrade(
     });
 }
 
+export async function verifyEmailOf(userId: string): Promise<void> {
+  await updateUser(getDb(), userId, { emailVerified: true });
+}
+
 /**
- * Crea una profesora inventada ya con sesión, sin pasar por HTTP (no gasta rate limit).
+ * Crea una profesora inventada, con el email verificado y ya con sesión, sin pasar por HTTP (no gasta rate limit).
  * `token` es el access token para `Authorization: Bearer`.
  */
-export async function createTeacher(): Promise<{ token: string; user: PublicUser }> {
+export async function createTeacher({ verified = true } = {}): Promise<{
+  token: string;
+  user: PublicUser;
+}> {
   const session = await registerUser(
     {
       name: 'Profe Inventada',
@@ -56,5 +64,6 @@ export async function createTeacher(): Promise<{ token: string; user: PublicUser
     },
     { passwordCost: 4, now: new Date() },
   );
-  return { token: session.accessToken, user: session.user };
+  if (verified) await verifyEmailOf(session.user.id);
+  return { token: session.accessToken, user: { ...session.user, emailVerified: verified } };
 }

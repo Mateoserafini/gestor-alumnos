@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { tokenFor, verifyFromCheckEmail } from './mail';
 
 // Todo inventado; cada corrida usa cuentas distintas.
 const PASSWORD = 'clave-de-prueba-123';
@@ -9,6 +10,7 @@ async function register(page: Page, email: string) {
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Contraseña', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Crear cuenta' }).click();
+  await verifyFromCheckEmail(page, email);
   await expect(page.getByRole('heading', { name: 'Todavía no tenés cursos' })).toBeVisible();
 }
 
@@ -283,15 +285,21 @@ test('una evaluación para 28 alumnos tecleada sin esperar queda tal cual', asyn
   test.setTimeout(60_000);
   // El curso se arma por la API, con la cuenta que después usa el navegador.
   const headers = { Origin: testInfo.project.use.baseURL! };
+  const email = `curso-${testInfo.project.name}-${testInfo.repeatEachIndex}-${Date.now()}@example.com`;
   const registered = await page.request.post('/api/v1/auth/register', {
     headers,
     data: {
       name: 'Profe Inventada',
-      email: `curso-${testInfo.project.name}-${testInfo.repeatEachIndex}-${Date.now()}@example.com`,
+      email,
       password: PASSWORD,
     },
   });
   const token: string = (await registered.json()).data.accessToken;
+  const verified = await page.request.post('/api/v1/auth/verify-email', {
+    headers,
+    data: { token: await tokenFor(email) },
+  });
+  expect(verified.ok()).toBe(true);
   const api = async (path: string, data?: object) => {
     const response = await page.request.fetch(`/api/v1${path}`, {
       method: data ? 'POST' : 'GET',

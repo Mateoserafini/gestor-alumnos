@@ -1,0 +1,302 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { StrictMode } from 'react';
+import { useLocation } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AppRoutes } from '../../../app/AppRoutes';
+import { createApiClient } from '../../../core/api/client';
+import { authConfig, failure, fakeApi, json, noSession, session } from '../../../test/fakeApi';
+import { TestRouter } from '../../../test/TestRouter';
+import { AuthProvider } from '../AuthProvider';
+
+const UNVERIFIED = { emailVerified: false };
+
+function Location() {
+  const { pathname, search, hash } = useLocation();
+  // No `<output>`: su rol es `status`, el mismo de los avisos.
+  return <span data-testid="location">{pathname + search + hash}</span>;
+}
+
+function setup(path: string, routes: Parameters<typeof fakeApi>[0] = {}) {
+  const fake = fakeApi(routes);
+  const [pathname, hash] = path.split('#');
+  render(
+    <StrictMode>
+      <QueryClientProvider client={new QueryClient()}>
+        <TestRouter initialEntries={[{ pathname, hash: hash ? `#${hash}` : '' }]}>
+          <AuthProvider client={createApiClient(fake.fetch)}>
+            <AppRoutes />
+            <Location />
+          </AuthProvider>
+        </TestRouter>
+      </QueryClientProvider>
+    </StrictMode>,
+  );
+  return { ...fake, user: userEvent.setup() };
+}
+
+const location = () => screen.getByTestId('location').textContent;
+const title = (name: string) => screen.findByRole('heading', { name });
+const button = (name: string) => screen.findByRole('button', { name });
+const bodyOf = (call: unknown[] | undefined) => JSON.parse(String((call![1] as RequestInit).body));
+const noContent = () => json(204);
+
+describe('cuenta sin verificar', () => {
+  it.each(['/', '/courses/abc', '/archived'])(
+    'en %s ve "Revisá tu correo" y no se piden datos',
+    async (path) => {
+      const { calls, fetch } = setup(path, { '/auth/refresh': () => session(UNVERIFIED) });
+      await title('Revisá tu correo');
+      expect(screen.getByText('ana@example.com')).toBeInTheDocument();
+      expect(screen.getByText(/vence en 1 hora/)).toBeInTheDocument();
+      expect(calls('/courses')).toHaveLength(0);
+      expect(fetch.mock.calls.every(([url]) => String(url).startsWith('/api/v1/auth/'))).toBe(true);
+    },
+  );
+
+  it('después de registrarse llega ahí', async () => {
+    const { user } = setup('/register', { '/auth/register': () => session(UNVERIFIED) });
+    await user.type(await screen.findByLabelText('Nombre'), 'Ana Inventada');
+    await user.type(screen.getByLabelText('Email'), 'ana@example.com');
+    await user.type(screen.getByLabelText('Contraseña'), 'secreta-123{Enter}');
+    await title('Revisá tu correo');
+  });
+
+  it('reenvía el mail y lo dice', async () => {
+    const { user, calls } = setup('/', {
+      '/auth/refresh': () => session(UNVERIFIED),
+      '/auth/resend-verification': noContent,
+    });
+    await user.click(await button('Reenviar mail'));
+    expect(await screen.findByRole('status')).toHaveTextContent('Te mandamos un mail nuevo.');
+    expect(calls('/auth/resend-verification')).toHaveLength(1);
+  });
+
+  it('si el reenvío falla, muestra el mensaje del server', async () => {
+    const { user } = setup('/', {
+      '/auth/refresh': () => session(UNVERIFIED),
+      '/auth/resend-verification': () =>
+        failure(502, 'MAIL_FAILED', 'No se pudo enviar el mail.'),
+    });
+    await user.click(await button('Reenviar mail'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo enviar el mail.');
+  });
+
+  it('"Ya verifiqué" entra si el server ya la da por verificada', async () => {
+    const { user, handlers } = setup('/', { '/auth/refresh': () => session(UNVERIFIED) });
+    await user.click(await button('Ya verifiqué'));
+    expect(await screen.findByRole('status')).toHaveTextContent('Todavía no verificaste tu email');
+    handlers['/auth/refresh'] = () => session();
+    await user.click(await button('Ya verifiqué'));
+    await title('Tus cursos');
+  });
+
+  it('puede cerrar la sesión', async () => {
+    const { user } = setup('/', { '/auth/refresh': () => session(UNVERIFIED) });
+    await user.click(await button('Cerrar sesión'));
+    await title('Entrá a tu cuenta');
+  });
+});
+
+describe('/verify-email', () => {
+  it('manda el token una sola vez y lo saca de la dirección', async () => {
+    const { calls } = setup('/verify-email#token=abc_123', { '/auth/verify-email': noContent });
+    await screen.findByText('Tu email quedó verificado.');
+    expect(location()).toBe('/verify-email');
+    expect(calls('/auth/verify-email')).toHaveLength(1);
+    expect(bodyOf(calls('/auth/verify-email')[0])).toEqual({ token: 'abc_123' });
+    expect(await screen.findByRole('link', { name: 'Entrá a tu cuenta' })).toHaveAttribute(
+      'href',
+      '/login',
+    );
+  });
+
+  it('con la sesión abierta, la actualiza y deja ir a los cursos', async () => {
+    let verified = false;
+    const { user } = setup('/verify-email#token=abc', {
+      '/auth/refresh': () => session({ emailVerified: verified }),
+      '/auth/verify-email': () => {
+        verified = true;
+        return noContent();
+      },
+    });
+    await user.click(await screen.findByRole('link', { name: 'Ir a tus cursos' }));
+    await title('Tus cursos');
+  });
+
+  it('un link vencido lo dice', async () => {
+    setup('/verify-email#token=viejo', {
+      '/auth/verify-email': () =>
+        failure(400, 'INVALID_TOKEN', 'El link de verificación no es válido o venció.'),
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent('no es válido o venció');
+  });
+
+  it('sin token no llama a la API', async () => {
+    const { calls } = setup('/verify-email');
+    expect(await screen.findByRole('alert')).toHaveTextContent('no es válido o venció');
+    expect(calls('/auth/verify-email')).toHaveLength(0);
+  });
+});
+
+describe('/forgot-password', () => {
+  it('se llega desde el ingreso, pide el link y no dice si la cuenta existe', async () => {
+    const { user, calls } = setup('/login', { '/auth/forgot-password': noContent });
+    await user.click(await screen.findByRole('link', { name: '¿Olvidaste tu contraseña?' }));
+    await title('Recuperá tu contraseña');
+    await user.type(screen.getByLabelText('Email'), 'ANA@Example.com{Enter}');
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Si existe una cuenta con ese email, te mandamos un link.',
+    );
+    expect(bodyOf(calls('/auth/forgot-password')[0])).toEqual({ email: 'ana@example.com' });
+  });
+
+  it('con un email mal escrito no llama a la API', async () => {
+    const { user, calls } = setup('/forgot-password');
+    await user.type(await screen.findByLabelText('Email'), 'no-es{Enter}');
+    expect(screen.getByLabelText('Email')).toHaveAccessibleDescription('Ingresá un email válido.');
+    expect(calls('/auth/forgot-password')).toHaveLength(0);
+  });
+
+  it('sin mails, lo dice y no muestra el formulario', async () => {
+    setup('/forgot-password', { '/auth/config': () => authConfig({ passwordReset: false }) });
+    await screen.findByText('La recuperación de contraseña todavía no está disponible.');
+    expect(screen.queryByLabelText('Email')).not.toBeInTheDocument();
+  });
+});
+
+describe('/reset-password', () => {
+  const PASSWORD = () => screen.getByLabelText('Contraseña nueva');
+
+  it('saca el token de la dirección y cambia la contraseña', async () => {
+    const { user, calls } = setup('/reset-password#token=abc', {
+      '/auth/reset-password': noContent,
+    });
+    await title('Elegí una contraseña nueva');
+    expect(location()).toBe('/reset-password');
+    await user.type(PASSWORD(), 'corta{Enter}');
+    expect(PASSWORD()).toHaveAccessibleDescription(/al menos 8 caracteres/);
+    expect(calls('/auth/reset-password')).toHaveLength(0);
+    await user.clear(PASSWORD());
+    await user.type(PASSWORD(), 'clave-nueva-1{Enter}');
+    expect(await screen.findByRole('status')).toHaveTextContent('Tu contraseña se actualizó.');
+    expect(bodyOf(calls('/auth/reset-password')[0])).toEqual({
+      token: 'abc',
+      password: 'clave-nueva-1',
+    });
+    expect(screen.getByRole('link', { name: 'Entrá a tu cuenta' })).toHaveAttribute(
+      'href',
+      '/login',
+    );
+  });
+
+  it('un link vencido lo dice y ofrece pedir otro', async () => {
+    const { user } = setup('/reset-password#token=viejo', {
+      '/auth/reset-password': () => failure(400, 'INVALID_TOKEN', 'El link no es válido o venció.'),
+    });
+    await user.type(await screen.findByLabelText('Contraseña nueva'), 'clave-nueva-1{Enter}');
+    expect(await screen.findByRole('alert')).toHaveTextContent('El link no es válido o venció.');
+    expect(screen.getByRole('link', { name: 'Pedir otro link' })).toHaveAttribute(
+      'href',
+      '/forgot-password',
+    );
+  });
+
+  it('sin token no muestra el formulario', async () => {
+    setup('/reset-password');
+    expect(await screen.findByRole('alert')).toHaveTextContent('no es válido o venció');
+    expect(screen.queryByLabelText('Contraseña nueva')).not.toBeInTheDocument();
+  });
+
+  it('si había una sesión abierta, queda cerrada', async () => {
+    let closed = false;
+    const { user } = setup('/reset-password#token=abc', {
+      '/auth/refresh': () => (closed ? noSession() : session()),
+      '/auth/reset-password': () => {
+        closed = true;
+        return noContent();
+      },
+    });
+    await user.type(await screen.findByLabelText('Contraseña nueva'), 'clave-nueva-1{Enter}');
+    await user.click(await screen.findByRole('link', { name: 'Entrá a tu cuenta' }));
+    await title('Entrá a tu cuenta');
+  });
+});
+
+describe('registro sin mails', () => {
+  it('lo dice y no muestra el formulario', async () => {
+    setup('/register', { '/auth/config': () => authConfig({ register: false }) });
+    await screen.findByText('Crear una cuenta con email todavía no está disponible.');
+    expect(screen.queryByLabelText('Nombre')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Entrá' })).toHaveAttribute('href', '/login');
+  });
+});
+
+describe('ingreso con Google', () => {
+  const GOOGLE = { clientId: 'cliente-inventado', nonce: 'nonce-1' };
+  const script = () => document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
+
+  function fakeGoogle() {
+    const id = {
+      initialize: vi.fn(),
+      renderButton: vi.fn((box: HTMLElement) => {
+        box.textContent = 'Continuar con Google';
+      }),
+    };
+    window.google = { accounts: { id } };
+    const credential = (value: string) =>
+      act(async () => id.initialize.mock.calls.at(-1)![0].callback({ credential: value }));
+    return { id, credential };
+  }
+
+  afterEach(() => {
+    delete window.google;
+    script()?.remove();
+  });
+
+  it.each(['/login', '/register'])('%s ofrece el botón con el nonce del server', async (path) => {
+    const { id, credential } = fakeGoogle();
+    const { calls } = setup(path, {
+      '/auth/config': () => authConfig({ google: GOOGLE }),
+      '/auth/google': () => session(),
+    });
+    await screen.findByText('Continuar con Google');
+    expect(id.initialize).toHaveBeenLastCalledWith(
+      expect.objectContaining({ client_id: GOOGLE.clientId, nonce: GOOGLE.nonce }),
+    );
+    await credential('token-de-google');
+    await title('Tus cursos');
+    expect(bodyOf(calls('/auth/google')[0])).toEqual({ credential: 'token-de-google' });
+  });
+
+  it('muestra el error del server y sigue en el ingreso', async () => {
+    const { credential } = fakeGoogle();
+    setup('/login', {
+      '/auth/config': () => authConfig({ google: GOOGLE }),
+      '/auth/google': () => failure(401, 'GOOGLE_REJECTED', 'No se pudo con Google.'),
+    });
+    await screen.findByText('Continuar con Google');
+    await credential('malo');
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo con Google.');
+    await title('Entrá a tu cuenta');
+  });
+
+  it('carga el script de Google en el ingreso, solo si está configurado', async () => {
+    setup('/login', { '/auth/config': () => authConfig({ google: GOOGLE }) });
+    await waitFor(() => expect(script()).not.toBeNull());
+  });
+
+  it.each(['/login', '/register', '/forgot-password'])(
+    '%s sin Google configurado no carga nada',
+    async (path) => {
+      const { id } = fakeGoogle();
+      const { calls } = setup(path);
+      await waitFor(() => expect(calls('/auth/config').length).toBeGreaterThan(0));
+      await act(async () => {});
+      expect(id.initialize).not.toHaveBeenCalled();
+      expect(screen.queryByText(/google/i)).not.toBeInTheDocument();
+      expect(script()).toBeNull();
+    },
+  );
+});

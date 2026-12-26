@@ -89,6 +89,11 @@ function limiter(
 /** Tope por IP en ventanas de 15 minutos; cada `name` lleva su propio contador. */
 export const authRateLimit = (name: string, max: number) => limiter(`auth:${name}`, max);
 
+/** Mails por hora a una misma dirección o cuenta: nadie puede llenar una casilla. */
+const MAILS_MAX = 5;
+const MAIL_WINDOW_MS = 60 * 60 * 1000;
+const LOGIN_EMAIL_PREFIX = 'auth:login-email';
+
 /** Va después de `requireAuth`: cuenta por profesora, desde la IP que sea. */
 export const accountRateLimit = () =>
   limiter('account', ACCOUNT_LIMIT_MAX, { keyGenerator: (req) => getUserId(req) });
@@ -98,9 +103,25 @@ const loginEmail = (req: Request) => loginInputSchema.shape.email.safeParse(req.
 
 /** Cuenta solo las entradas que fallan, exista o no la cuenta, desde la IP que sea. */
 export const loginEmailRateLimit = () =>
-  limiter('auth:login-email', LOGIN_FAILURES_MAX, {
-    skipSuccessfulRequests: true,
-    // Sin un email válido el pedido responde 400 sin probar ninguna contraseña.
-    skip: (req) => !loginEmail(req).success,
-    keyGenerator: (req) => loginAttemptKey(loginEmail(req).data!),
+  limiter(LOGIN_EMAIL_PREFIX, LOGIN_FAILURES_MAX, { skipSuccessfulRequests: true, ...byEmail });
+
+/** Sin un email válido el pedido responde 400 sin probar ni mandar nada. */
+const byEmail: Partial<Options> = {
+  skip: (req) => !loginEmail(req).success,
+  keyGenerator: (req) => loginAttemptKey(loginEmail(req).data!),
+};
+
+/** Al cambiar la contraseña por mail, los fallos anteriores dejan de contar. */
+export const clearLoginFailures = (email: string) =>
+  new PostgresStore(LOGIN_EMAIL_PREFIX).resetKey(loginAttemptKey(email));
+
+/** Cuenta todos los pedidos de ese email, exista o no la cuenta: el 429 no revela nada. */
+export const emailMailRateLimit = (name: string) =>
+  limiter(`auth:mail-${name}`, MAILS_MAX, { windowMs: MAIL_WINDOW_MS, ...byEmail });
+
+/** Va después de `requireAuth`; una cuenta es un email. */
+export const accountMailRateLimit = () =>
+  limiter('auth:mail-resend', MAILS_MAX, {
+    windowMs: MAIL_WINDOW_MS,
+    keyGenerator: (req) => getUserId(req),
   });
