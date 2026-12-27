@@ -145,7 +145,7 @@ export function useCourseStudents({
       }}
       onClose={closePanel}
       onGo={goTo}
-      onNameSaved={() => notify('Cambios guardados.')}
+      onSaved={() => notify('Cambios guardados.')}
       onArchive={setAsking}
       onRestore={(student) => void changeArchived(student, false)}
       onRestoreCourse={() => onRestoreCourse(course)}

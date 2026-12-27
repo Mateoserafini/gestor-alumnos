@@ -2,6 +2,7 @@ import type {
   CreateStudentInput,
   ListStudentsQuery,
   Student,
+  StudentDetail,
   UpdateStudentInput,
 } from '@gestora/shared/students';
 import { getDb } from '../../config/db';
@@ -31,6 +32,12 @@ function toStudent(
     ),
   };
 }
+
+/** El alumno abierto, con sus observaciones. */
+const toStudentDetail = (...args: Parameters<typeof toStudent>): StudentDetail => ({
+  ...toStudent(...args),
+  observations: args[0].observations,
+});
 
 /**
  * Toda escritura sobre un alumno o sus notas pasa por acá: toma la fila del curso, exige que no
@@ -78,11 +85,11 @@ export async function listStudents(
     .map((row) => toStudent(row, row.grades, course));
 }
 
-export async function getStudent(userId: string, studentId: string): Promise<Student> {
+export async function getStudent(userId: string, studentId: string): Promise<StudentDetail> {
   const found = await repository.findOwnedStudent(getDb(), userId, studentId);
   if (!found) throw new NotFoundError();
   const grades = await gradesRepository.findGrades(getDb(), studentId);
-  return toStudent(found.student, grades, found.course);
+  return toStudentDetail(found.student, grades, found.course);
 }
 
 export function createStudent(
@@ -101,11 +108,11 @@ export function updateStudent(
   userId: string,
   studentId: string,
   input: UpdateStudentInput,
-): Promise<Student> {
+): Promise<StudentDetail> {
   return writeStudent(userId, studentId, async (tx, { student, course }) => {
     assertStudentActive(student);
     const updated = await repository.updateStudent(tx, studentId, input);
-    return toStudent(updated, await gradesRepository.findGrades(tx, studentId), course);
+    return toStudentDetail(updated, await gradesRepository.findGrades(tx, studentId), course);
   });
 }
 

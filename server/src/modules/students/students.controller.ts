@@ -1,6 +1,7 @@
 import {
   createStudentInputSchema,
   listStudentsQuerySchema,
+  studentDetailResponseSchema,
   studentResponseSchema,
   studentsResponseSchema,
   updateStudentInputSchema,
@@ -33,14 +34,14 @@ export const create = endpoint(
 );
 
 export const show = endpoint(
-  { params, response: studentResponseSchema },
+  { params, response: studentDetailResponseSchema },
   async ({ req, params }) => ({
     data: { student: await service.getStudent(getUserId(req), params.studentId) },
   }),
 );
 
 export const update = endpoint(
-  { params, body: updateStudentInputSchema, response: studentResponseSchema },
+  { params, body: updateStudentInputSchema, response: studentDetailResponseSchema },
   async ({ req, params, body }) => ({
     data: { student: await service.updateStudent(getUserId(req), params.studentId, body) },
   }),

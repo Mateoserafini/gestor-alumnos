@@ -37,7 +37,14 @@ const course = (changes: Partial<Course> = {}): Course => ({
 });
 
 type Cells = Partial<Record<`${number}/${Attempt}`, number | 'absent'>>;
-type Row = { id: string; firstName: string; lastName: string; archived: boolean; cells: Cells };
+type Row = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  archived: boolean;
+  cells: Cells;
+  observations?: string;
+};
 
 const row = (id: string, firstName: string, lastName: string, cells: Cells = {}): Row => ({
   id,
@@ -75,8 +82,11 @@ const toStudent = (student: Row): Student => ({
   nuclei: [1, 2, 3].map((number) => nucleus(student, number)),
 });
 
+/** Un alumno solo (no en la lista): con sus observaciones. */
 const one = (student: Row, status = 200) =>
-  json(status, { data: { student: toStudent(student) } });
+  json(status, {
+    data: { student: { ...toStudent(student), observations: student.observations ?? '' } },
+  });
 const sentBody = (init: RequestInit) => JSON.parse(String(init.body)) as Record<string, never>;
 
 type User = ReturnType<typeof userEvent.setup>;
@@ -1200,5 +1210,273 @@ describe('avisos', () => {
     await act(() => vi.advanceTimersByTimeAsync(6_500));
     expect(screen.queryByText('Cambios guardados.')).toBeNull();
     expect(document.activeElement).toBe(focused);
+  });
+});
+
+describe('observaciones', () => {
+  const NOTE = 'Participa en clase.\n\n\tEntregar el trabajo práctico.';
+  const ana = (changes: Partial<Row> = {}) => ({
+    ...row(ANA, 'Ana', 'Acosta', { '1/exam': 8 }),
+    observations: NOTE,
+    ...changes,
+  });
+  const bruno = () => ({ ...row(BRUNO, 'Bruno', 'Benítez'), observations: 'Trae la carpeta.' });
+  const section = () => within(panel(/Acosta|Benítez/)).getByRole('region', { name: 'Observaciones' });
+  const box = () => within(section()).getByRole('textbox', { name: 'Observaciones' });
+  const findBox = async () =>
+    within(await screen.findByRole('region', { name: 'Observaciones' })).findByRole('textbox');
+  const save = () => within(section()).queryByRole('button', { name: 'Guardar' });
+  const type = (value: string) => fireEvent.change(box(), { target: { value } });
+  const next = () => screen.getByRole('button', { name: 'Alumno siguiente' });
+  const previous = () => screen.getByRole('button', { name: 'Alumno anterior' });
+
+  async function open(changes: Partial<Row> = {}) {
+    const app = setup({ students: [ana(changes), bruno()], entries: [COURSE_PATH, studentPath(ANA)] });
+    await findBox();
+    return app;
+  }
+
+  it('se piden al abrir al alumno, no con la lista, y van debajo de las notas', async () => {
+    const { user, calls } = setup({ students: [ana(), bruno()] });
+    await screen.findByRole('button', { name: 'Acosta, Ana' });
+    expect(calls(`/students/${ANA}`)).toHaveLength(0);
+    expect(screen.queryByText(/Participa en clase/)).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Acosta, Ana' }));
+    expect(await findBox()).toHaveValue(NOTE);
+    expect(calls(`/students/${ANA}`)).toHaveLength(1);
+    const grades = within(panel()).getByRole('table', { name: 'Notas por núcleo' });
+    expect(grades.compareDocumentPosition(box())).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(save()).toBeNull();
+  });
+
+  it('se editan y se borran con Guardar', async () => {
+    const { user, writes, students } = await open();
+    type('Otra cosa.\nSegundo renglón.');
+    expect(unload()).toBe(true);
+    await user.click(save()!);
+    expect(await screen.findByText('Cambios guardados.')).toBeInTheDocument();
+    expect(save()).toBeNull();
+    expect(box()).toHaveValue('Otra cosa.\nSegundo renglón.');
+    expect(unload()).toBe(false);
+
+    await user.clear(box());
+    await user.click(save()!);
+    await waitFor(() => expect(students[0]!.observations).toBe(''));
+    expect(box()).toHaveValue('');
+    expect(writes(`/students/${ANA}`)).toEqual([
+      '{"observations":"Otra cosa.\\nSegundo renglón."}',
+      '{"observations":""}',
+    ]);
+  });
+
+  it('Cancelar vuelve a lo guardado sin mandar nada', async () => {
+    const { user, writes } = await open();
+    type('Borrador');
+    await user.click(within(section()).getByRole('button', { name: 'Cancelar' }));
+    expect(box()).toHaveValue(NOTE);
+    expect(save()).toBeNull();
+    expect(writes(`/students/${ANA}`)).toEqual([]);
+  });
+
+  it('las teclas de las notas, adentro, solo escriben', async () => {
+    const { user, fetch } = await open({ observations: '' });
+    await user.click(box());
+    await user.keyboard('a10{PageDown}{PageUp}{Delete}{Enter}A7');
+    expect(box()).toHaveValue('a10\nA7');
+    expect(location()).toBe(studentPath(ANA));
+    expect(cell(EXAM)).toHaveValue('8');
+    expect(discardDialog()).toBeNull();
+    expect(fetch.mock.calls.filter(([, init]) => init?.method && init.method !== 'GET').map(([url]) => url))
+      .not.toContainEqual(expect.stringContaining('/students/'));
+  });
+
+  it('sin guardar, pregunta antes de cambiar de alumno o cerrar; descartar no mezcla textos', async () => {
+    const { user, writes } = await open();
+    type('Borrador de Ana');
+    const leaving = [
+      next,
+      () => tableRow('Benítez, Bruno').querySelector('button')!,
+      back,
+      () => screen.getByRole('button', { name: 'Cerrar' }),
+    ];
+    for (const control of leaving) {
+      await user.click(control());
+      await user.click(within(discardDialog()!).getByRole('button', { name: 'Cancelar' }));
+      expect(location()).toBe(studentPath(ANA));
+      expect(box()).toHaveValue('Borrador de Ana');
+    }
+    await user.click(next());
+    await user.click(within(discardDialog()!).getByRole('button', { name: 'Descartar' }));
+    await waitFor(() => expect(location()).toBe(studentPath(BRUNO)));
+    expect(await findBox()).toHaveValue('Trae la carpeta.');
+    await user.click(previous());
+    expect(await findBox()).toHaveValue(NOTE);
+    expect(writes(`/students/${ANA}`)).toEqual([]);
+    expect(writes(`/students/${BRUNO}`)).toEqual([]);
+  });
+
+  it('una lectura lenta no deja escribir a ciegas ni cae en otro alumno', async () => {
+    const app = setup({ students: [ana(), bruno()], path: studentPath(ANA) });
+    const slow = deferred<Response>();
+    app.control.intercept = (route) => (route === `/students/${ANA}` ? slow.promise : undefined);
+    await findPanel();
+    expect(within(panel()).getByText('Cargando las observaciones…')).toBeInTheDocument();
+    expect(within(panel()).queryByRole('textbox', { name: 'Observaciones' })).toBeNull();
+    await app.user.click(next());
+    expect(await findBox()).toHaveValue('Trae la carpeta.');
+    type('Borrador de Bruno');
+    await act(async () => slow.resolve(one(ana())));
+    expect(box()).toHaveValue('Borrador de Bruno');
+  });
+
+  it('si no se pueden leer, lo dice y deja reintentar', async () => {
+    const app = setup({ students: [ana(), bruno()], path: studentPath(ANA) });
+    app.control.intercept = (route) => (route === `/students/${ANA}` ? offline() : undefined);
+    await findPanel();
+    expect(await within(section()).findByRole('alert')).toHaveTextContent('El servidor no responde.');
+    expect(within(section()).queryByRole('textbox')).toBeNull();
+    app.control.intercept = () => undefined;
+    await app.user.click(within(section()).getByRole('button', { name: 'Reintentar' }));
+    expect(await findBox()).toHaveValue(NOTE);
+  });
+
+  it('un guardado lento no pisa lo que se sigue escribiendo', async () => {
+    const { user, control, students } = await open();
+    const slow = deferred<Response>();
+    control.intercept = (route, init) =>
+      route === `/students/${ANA}` && init.method === 'PATCH' ? slow.promise : undefined;
+    type('Primera versión');
+    await user.click(save()!);
+    type('Primera versión, y sigo');
+    control.intercept = () => undefined;
+    students[0]!.observations = 'Primera versión';
+    await act(async () => slow.resolve(one(students[0]!)));
+    expect(await screen.findByText('Cambios guardados.')).toBeInTheDocument();
+    expect(box()).toHaveValue('Primera versión, y sigo');
+    expect(save()).toBeInTheDocument();
+    expect(unload()).toBe(true);
+  });
+
+  it('si se guardó pero no se puede releer, queda lo guardado a la vista', async () => {
+    const { user, control } = await open();
+    control.intercept = (_route, init) => (init.method === 'PATCH' ? undefined : offline());
+    type('Guardado sin releer');
+    await user.click(save()!);
+    expect(await screen.findByText('Cambios guardados.')).toBeInTheDocument();
+    expect(box()).toHaveValue('Guardado sin releer');
+    expect(save()).toBeNull();
+  });
+
+  it('volver a la ventana no pisa un borrador', async () => {
+    const { calls, students } = await open();
+    type('Borrador');
+    students[0]!.observations = 'Escrito en el teléfono';
+    const reads = calls(`/students/${ANA}`).length;
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(calls(`/students/${ANA}`).length).toBeGreaterThan(reads));
+    expect(box()).toHaveValue('Borrador');
+  });
+
+  it('un guardado que falla se dice y conserva el texto', async () => {
+    const { user, control } = await open();
+    control.intercept = (_route, init) => (init.method === 'PATCH' ? offline() : undefined);
+    type('No se pierde');
+    await user.click(save()!);
+    expect(await within(section()).findByRole('alert')).toHaveTextContent('El servidor no responde.');
+    expect(screen.queryByText('Cambios guardados.')).toBeNull();
+    expect(box()).toHaveValue('No se pierde');
+    expect(save()).toBeInTheDocument();
+    expect(unload()).toBe(true);
+  });
+
+  it('si el curso se archivó mientras escribía, el texto queda a la vista para copiarlo o descartarlo', async () => {
+    const changes: Partial<Course> = {};
+    const app = setup({ students: [ana(), bruno()], path: studentPath(ANA), courseChanges: changes });
+    await findBox();
+    type('Lo que estaba escribiendo');
+    app.control.intercept = (_route, init) => {
+      if (init.method !== 'PATCH') return undefined;
+      changes.archivedAt = '2027-03-01T10:00:00.000Z';
+      return failure(409, 'COURSE_ARCHIVED', 'El curso está archivado.');
+    };
+    await app.user.click(save()!);
+    expect(await within(panel()).findByRole('button', { name: 'Restaurar curso' })).toBeInTheDocument();
+    expect(box()).toHaveValue('Lo que estaba escribiendo');
+    expect(box()).toHaveAttribute('readonly');
+    expect(save()).toBeNull();
+    expect(within(section()).getByRole('alert')).toHaveTextContent('El curso está archivado.');
+    await app.user.click(within(section()).getByRole('button', { name: 'Descartar' }));
+    expect(within(section()).queryByRole('textbox')).toBeNull();
+    expect(section()).toHaveTextContent('Participa en clase.');
+    expect(unload()).toBe(false);
+  });
+
+  it('con un texto sin guardar no se archiva al alumno', async () => {
+    await open();
+    const archive = () => within(panel()).getByRole('button', { name: 'Archivar alumno' });
+    type('Borrador');
+    expect(archive()).toBeDisabled();
+    expect(archive()).toHaveAccessibleDescription(
+      'Para archivar, primero guardá o cancelá las observaciones.',
+    );
+    type(NOTE);
+    expect(archive()).toBeEnabled();
+  });
+
+  it('el contador aparece solo cerca del límite, y pasado no se manda', async () => {
+    const { user, writes } = await open();
+    type('a'.repeat(4499));
+    expect(box()).not.toHaveAccessibleDescription();
+    type('a'.repeat(4500));
+    expect(box()).toHaveAccessibleDescription('4500 de 5000 caracteres.');
+    type('a'.repeat(5001));
+    expect(box()).toHaveValue('a'.repeat(5001));
+    await user.click(save()!);
+    expect(box()).toHaveAccessibleDescription(/Las observaciones admiten hasta 5000 caracteres\./);
+    expect(box()).toHaveAttribute('aria-invalid', 'true');
+    expect(box()).toHaveFocus();
+    expect(writes(`/students/${ANA}`)).toEqual([]);
+    type('a'.repeat(5000));
+    expect(box()).not.toHaveAttribute('aria-invalid');
+  });
+
+  it('un carácter invisible se rechaza sin mandar nada', async () => {
+    const { user, writes } = await open();
+    type('Trae\u202e la carpeta');
+    await user.click(save()!);
+    expect(box()).toHaveAccessibleDescription('El texto tiene caracteres no permitidos.');
+    expect(writes(`/students/${ANA}`)).toEqual([]);
+  });
+
+  it('el texto hostil es texto', async () => {
+    const hostile = '<img src=x onerror=alert(1)>\n<b>negrita</b>';
+    await open({ observations: hostile });
+    expect(box()).toHaveValue(hostile);
+    expect(panel().querySelector('img, b')).toBeNull();
+  });
+
+  it.each([
+    ['el alumno', { archived: true }, {}],
+    ['el curso', {}, { archivedAt: '2027-03-01T10:00:00.000Z' }],
+  ])('con %s archivado se leen, con sus renglones, y no se editan', async (_case, changes, courseChanges) => {
+    const hostile = 'Primera\n\n\t<img src=x>';
+    setup({
+      students: [ana({ ...changes, observations: hostile })],
+      path: studentPath(ANA),
+      courseChanges,
+    });
+    const region = await screen.findByRole('region', { name: 'Observaciones' });
+    const text = await within(region).findByText(/Primera/);
+    expect(text.textContent).toBe(hostile);
+    expect(text).toHaveClass('whitespace-pre-wrap');
+    expect(region.querySelector('img')).toBeNull();
+    expect(within(region).queryByRole('textbox')).toBeNull();
+    expect(within(region).queryByRole('button')).toBeNull();
+  });
+
+  it('archivado y sin observaciones lo dice', async () => {
+    setup({ students: [ana({ archived: true, observations: '' })], path: studentPath(ANA) });
+    expect(await screen.findByText('Sin observaciones.')).toBeInTheDocument();
   });
 });

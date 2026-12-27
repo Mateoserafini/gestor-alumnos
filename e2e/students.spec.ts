@@ -381,3 +381,56 @@ test('una evaluación para 28 alumnos tecleada sin esperar queda tal cual', asyn
   await page.waitForTimeout(1500);
   expect(writes).toHaveLength(28);
 });
+
+test('las observaciones de un alumno: escribir, recargar, editar y borrar', async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(60_000);
+  await register(page, `observaciones-${testInfo.project.name}-${Date.now()}@example.com`);
+  await createCourse(page);
+
+  await page.getByRole('button', { name: 'Agregar alumno' }).click();
+  const add = panel(page, 'Agregar alumno');
+  await add.getByLabel('Nombre').fill('Ana');
+  await add.getByLabel('Apellido').fill('Acosta');
+  await add.getByLabel('Apellido').press('Enter');
+  await expect(add.getByText('Agregaste a Acosta, Ana.')).toBeVisible();
+  await add.getByRole('button', { name: 'Listo' }).click();
+
+  await table(page).getByRole('button', { name: 'Acosta, Ana' }).click();
+  const ana = panel(page, 'Acosta, Ana');
+  const section = ana.getByRole('region', { name: 'Observaciones' });
+  const box = section.getByRole('textbox', { name: 'Observaciones' });
+  const save = section.getByRole('button', { name: 'Guardar' });
+
+  // Escribir: las teclas de las notas, acá, solo escriben.
+  await box.click();
+  await page.keyboard.type('a10 participa en clase.');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('PageDown');
+  await page.keyboard.type('Entregar el trabajo.');
+  await expect(box).toHaveValue('a10 participa en clase.\nEntregar el trabajo.');
+  await expect(cell(page, 1, 'evaluación')).toHaveValue('');
+  await save.click();
+  await expect(page.getByText('Cambios guardados.')).toBeVisible();
+  await expect(save).toHaveCount(0);
+
+  await page.reload();
+  await expect(box).toHaveValue('a10 participa en clase.\nEntregar el trabajo.');
+
+  // Editar, con un texto largo que se desplaza dentro del cuadro.
+  const long = Array.from({ length: 40 }, (_, line) => `Renglón ${line + 1}.`).join('\n');
+  await box.fill(long);
+  await save.click();
+  await expect(save).toHaveCount(0);
+  await page.reload();
+  await expect(box).toHaveValue(long);
+  await noHorizontalScroll(page);
+
+  // Borrar.
+  await box.fill('');
+  await save.click();
+  await expect(save).toHaveCount(0);
+  await page.reload();
+  await expect(box).toHaveValue('');
+});

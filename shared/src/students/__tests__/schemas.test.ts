@@ -47,3 +47,45 @@ describe('listStudentsQuerySchema', () => {
     expect(listStudentsQuerySchema.safeParse({ archived: 'si' }).success).toBe(false);
   });
 });
+
+describe('observaciones', () => {
+  const parse = (observations: unknown) => updateStudentInputSchema.safeParse({ observations });
+  const saved = (observations: string) => updateStudentInputSchema.parse({ observations }).observations;
+
+  it('conserva saltos de línea, tabulaciones y sangrías, y unifica los saltos', () => {
+    expect(saved('  Primera\n\n\tSegunda  \n')).toBe('  Primera\n\n\tSegunda  \n');
+    expect(saved('una\r\ndos\rtres')).toBe('una\ndos\ntres');
+    expect(saved('Acuña, 3° "B" 👍')).toBe('Acuña, 3° "B" 👍');
+  });
+
+  it.each(['', '   ', '\n\n', ' \t\r\n '])('%j es no tener observaciones', (text) => {
+    expect(saved(text)).toBe('');
+  });
+
+  it('admite hasta 5000 caracteres, contando un salto como uno', () => {
+    expect(saved('a'.repeat(5000))).toHaveLength(5000);
+    expect(saved(`${'a'.repeat(4999)}\r\n`)).toHaveLength(5000);
+    expect(messageOf(parse('a'.repeat(5001)))).toBe(
+      'Las observaciones admiten hasta 5000 caracteres.',
+    );
+  });
+
+  // Los escapes dejan a la vista qué carácter es cada uno.
+  it.each([
+    '\u0000', '\u0007', '\u000b', '\u000c', '\u001b', '\u007f', '\u0085',
+    '\u00ad', '\u200b', '\u200e', '\u202e', '\u2066', '\u2028', '\u2029', '\ud800',
+  ])('rechaza el carácter %j', (hidden) => {
+    expect(messageOf(parse(`Trae${hidden}la carpeta`))).toBe(
+      'El texto tiene caracteres no permitidos.',
+    );
+  });
+
+  it.each([null, 7, true, ['a'], { value: 'a' }])('rechaza %o', (value) => {
+    expect(messageOf(parse(value))).toBe('Datos inválidos.');
+  });
+
+  it('no se toca si no llega, y no se carga al crear el alumno', () => {
+    expect(updateStudentInputSchema.parse({ firstName: 'Lucía' })).toEqual({ firstName: 'Lucía' });
+    expect(createStudentInputSchema.parse({ ...valid, observations: 'x' })).toEqual(valid);
+  });
+});

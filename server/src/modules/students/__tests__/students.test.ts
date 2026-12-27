@@ -61,7 +61,10 @@ describe('POST /api/v1/courses/:courseId/students', () => {
       },
     });
     expect(await listStudentsAs(token, course.id)).toEqual([res.body.data.student]);
-    expect(await getStudentAs(token, res.body.data.student.id)).toEqual(res.body.data.student);
+    expect(await getStudentAs(token, res.body.data.student.id)).toEqual({
+      ...res.body.data.student,
+      observations: '',
+    });
   });
 
   it('admite homónimos', async () => {
@@ -224,7 +227,8 @@ describe('archivar y restaurar alumnos', () => {
   it('conserva las notas, se puede repetir y cuenta en el curso', async () => {
     const student = await createStudentAs(token, course.id);
     await createGrade(student.id, 2);
-    const before = await getStudentAs(token, student.id);
+    // El alumno como viaja fuera de `GET`: sin las observaciones.
+    const { observations, ...before } = await getStudentAs(token, student.id);
     const storedGrades = (await stored()).grades;
 
     const res = await archive(student.id);
@@ -232,7 +236,7 @@ describe('archivar y restaurar alumnos', () => {
     expect(res.headers['cache-control']).toBe('no-store');
     expect(res.body).toEqual({ data: { student: { ...before, archivedAt: expect.any(String) } } });
     expect((await archive(student.id)).body).toEqual(res.body);
-    expect(await getStudentAs(token, student.id)).toEqual(res.body.data.student);
+    expect(await getStudentAs(token, student.id)).toEqual({ ...res.body.data.student, observations });
     expect((await call('get', `/courses/${course.id}`, token)).body.data.course.studentCount).toBe(0);
 
     const restored = await restore(student.id);
@@ -277,7 +281,7 @@ describe('curso archivado', () => {
       expect(res.body).toEqual(COURSE_ARCHIVED);
     }
     expect(await stored()).toEqual(before);
-    expect(await getStudentAs(token, active.id)).toEqual(active);
+    expect(await getStudentAs(token, active.id)).toEqual({ ...active, observations: '' });
     expect(await listStudentsAs(token, course.id)).toEqual([active]);
     expect((await listStudentsAs(token, course.id, '?archived=true')).map((s) => s.id)).toEqual([
       old.id,

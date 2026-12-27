@@ -1,8 +1,9 @@
 import { z } from 'zod';
-import { isVisibleText, TEXT_NOT_ALLOWED } from '../auth/text';
+import { isVisibleMultilineText, isVisibleText, TEXT_NOT_ALLOWED } from '../auth/text';
 import { nucleusGradesSchema } from '../grades/index';
 
 export const STUDENT_NAME_MAX_LENGTH = 80;
+export const STUDENT_OBSERVATIONS_MAX_LENGTH = 5000;
 
 const INVALID_BODY = 'Datos inválidos.';
 
@@ -21,8 +22,20 @@ const fields = {
 
 export const createStudentInputSchema = z.object(fields, INVALID_BODY);
 
+/** Texto largo y privado. Vacío (o solo espacios) es no tener observaciones. */
+const observations = z
+  .string(INVALID_BODY)
+  .overwrite((text) => (text.trim() === '' ? '' : text.replace(/\r\n?/g, '\n')))
+  .max(
+    STUDENT_OBSERVATIONS_MAX_LENGTH,
+    `Las observaciones admiten hasta ${STUDENT_OBSERVATIONS_MAX_LENGTH} caracteres.`,
+  )
+  .refine(isVisibleMultilineText, TEXT_NOT_ALLOWED);
+
 /** Cambios parciales: lo que no llega no se toca. */
-export const updateStudentInputSchema = createStudentInputSchema.partial();
+export const updateStudentInputSchema = createStudentInputSchema
+  .partial()
+  .extend({ observations: observations.optional() });
 
 /** Filtro de `GET /courses/:courseId/students`, tal como llega en el query string. */
 export const listStudentsQuerySchema = z.object({
@@ -48,9 +61,18 @@ export const studentSchema = z.object({
 });
 export type Student = z.infer<typeof studentSchema>;
 
-/** `GET`, `POST`, `PATCH`, `archive` y `restore` de un alumno. */
+/** `POST`, `archive` y `restore` de un alumno. */
 export const studentResponseSchema = z.object({ data: z.object({ student: studentSchema }) });
 export type StudentResponse = z.infer<typeof studentResponseSchema>;
+
+/** El alumno abierto: solo acá viajan las observaciones, nunca en la lista. */
+export const studentDetailSchema = studentSchema.extend({ observations: z.string() });
+export type StudentDetail = z.infer<typeof studentDetailSchema>;
+
+/** `GET` y `PATCH` de un alumno. */
+export const studentDetailResponseSchema = z.object({
+  data: z.object({ student: studentDetailSchema }),
+});
 
 /** `GET /courses/:courseId/students`, por apellido y nombre. */
 export const studentsResponseSchema = z.object({

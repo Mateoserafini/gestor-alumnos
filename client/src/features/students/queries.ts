@@ -1,4 +1,5 @@
 import {
+  studentDetailResponseSchema,
   studentResponseSchema,
   studentsResponseSchema,
   type Student,
@@ -15,6 +16,20 @@ export const courseStudentsPath = (courseId: string) =>
   `/courses/${encodeURIComponent(courseId)}/students`;
 
 const studentPath = (studentId: string) => `/students/${encodeURIComponent(studentId)}`;
+
+/** Fuera de `courseKeys.students`: ahí van las listas, que las notas reescriben. */
+const studentKey = (courseId: string, studentId: string) =>
+  [...courseKeys.detail(courseId), 'student', studentId] as const;
+
+/** El alumno abierto, con lo que la lista no trae. */
+export function useStudent(courseId: string, studentId: string) {
+  const { client: api } = useAuth();
+  return useQuery({
+    queryKey: studentKey(courseId, studentId),
+    queryFn: async () =>
+      (await api.request(studentPath(studentId), studentDetailResponseSchema)).data.student,
+  });
+}
 
 export function useStudents(courseId: string, { archived = false } = {}) {
   const { client: api } = useAuth();
@@ -36,11 +51,19 @@ function useStudentMutation<T>(send: (variables: T) => Promise<unknown>) {
   });
 }
 
-export function useRenameStudent() {
+export function useUpdateStudent() {
   const { client: api } = useAuth();
-  return useStudentMutation(({ id, input }: { id: string; input: UpdateStudentInput }) =>
-    api.request(studentPath(id), studentResponseSchema, { method: 'PATCH', body: input }),
-  );
+  const queryClient = useQueryClient();
+  return useStudentMutation(async ({ id, input }: { id: string; input: UpdateStudentInput }) => {
+    const { data } = await api.request(studentPath(id), studentDetailResponseSchema, {
+      method: 'PATCH',
+      body: input,
+    });
+    // Antes de releer: si la relectura falla, a la vista queda lo guardado y no lo anterior.
+    const queryKey = studentKey(data.student.courseId, id);
+    await queryClient.cancelQueries({ queryKey });
+    queryClient.setQueryData(queryKey, data.student);
+  });
 }
 
 export function useSetStudentArchived() {

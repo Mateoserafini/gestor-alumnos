@@ -4,7 +4,7 @@ import { ATTEMPTS } from '@gestora/shared/grades';
 import type { Executor } from '../config/db';
 import { insertCourse, setArchived } from '../modules/courses/courses.repository';
 import { upsertGrade } from '../modules/grades/grades.repository';
-import { insertStudent } from '../modules/students/students.repository';
+import { insertStudent, updateStudent } from '../modules/students/students.repository';
 
 const AROMOS = 'Instituto Los Aromos';
 const LAPACHO = 'Colegio del Lapacho';
@@ -72,6 +72,14 @@ const LAST_NAMES = [
   'Sosa', 'Suárez', 'Toledo', 'Urquiza', 'Vázquez', 'Vera', 'Villalba', 'Zárate',
 ];
 
+/** Observaciones inventadas y solo de la escuela: nada de salud ni de familia. */
+const OBSERVATIONS = [
+  'Participa en clase y ayuda a sus compañeros.',
+  'Entregó el trabajo práctico fuera de término.\nAcordamos una fecha nueva para el próximo.',
+  'Conviene repasar los temas anteriores antes de la próxima evaluación.',
+  'Trae la carpeta completa y prolija.\nSe anima a pasar al pizarrón.',
+];
+
 /** Los casilleros de cada caso, en orden (evaluación y recuperatorios), según la nota de aprobación. */
 function gradeCases(passing: number): (number | 'absent')[][] {
   return [
@@ -106,6 +114,11 @@ export async function loadDemoData(
         lastName: LAST_NAMES[(c * 7 + s * 3) % LAST_NAMES.length]!,
       });
       totals.students += 1;
+      // Solo a unos pocos de cada curso.
+      if (s % 7 === 1) {
+        const observations = OBSERVATIONS[(c + s) % OBSERVATIONS.length]!;
+        await updateStudent(db, student.id, { observations });
+      }
 
       for (let nucleus = 1; nucleus <= input.nucleusCount; nucleus += 1) {
         const values = cases[(c + s + nucleus * 2) % cases.length]!;

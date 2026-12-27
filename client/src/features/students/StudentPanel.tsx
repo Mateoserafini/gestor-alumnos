@@ -13,7 +13,8 @@ import { useConfirmLeave, useUnsaved } from '../../core/navigation/unsaved';
 import { LoadError } from '../courses/states';
 import { GradeGrid } from './GradeGrid';
 import { unsavedText, useSaves } from './gradeSaves';
-import { studentName, useRenameStudent } from './queries';
+import { Observations } from './Observations';
+import { studentName, useUpdateStudent } from './queries';
 import { fieldErrors, focusInvalid, type NameErrors } from './names';
 
 /** El nombre se guarda con "Guardar": a medio escribir no se manda nada. */
@@ -21,7 +22,7 @@ function NameForm({ student, onSaved }: { student: Student; onSaved: () => void 
   const [draft, setDraft] = useState<{ firstName: string; lastName: string } | null>(null);
   const [errors, setErrors] = useState<NameErrors>({});
   const [formError, setFormError] = useState<string>();
-  const rename = useRenameStudent();
+  const rename = useUpdateStudent();
   const busy = useRef(false);
   const values = draft ?? student;
   const dirty =
@@ -106,7 +107,8 @@ type StudentPanelProps = {
   onRetry: () => void;
   onClose: () => void;
   onGo: (studentId: string) => void;
-  onNameSaved: () => void;
+  /** Se guardó el nombre o las observaciones. */
+  onSaved: () => void;
   onArchive: (student: Student) => void;
   onRestore: (student: Student) => void;
   onRestoreCourse: () => void;
@@ -123,7 +125,7 @@ export function StudentPanel({
   onRetry,
   onClose,
   onGo,
-  onNameSaved,
+  onSaved,
   onArchive,
   onRestore,
   onRestoreCourse,
@@ -143,6 +145,11 @@ export function StudentPanel({
   const unsaved = saves.some((save) => save.studentId === studentId && save.status !== 'saved');
   const elsewhere = saves.filter((save) => save.studentId !== studentId && save.status === 'failed');
   const archiveHintId = useId();
+  /** Hay observaciones escritas sin guardar. */
+  const [writing, setWriting] = useState(false);
+  const pending = unsaved
+    ? 'Para archivar, primero tienen que guardarse las notas.'
+    : writing && 'Para archivar, primero guardá o cancelá las observaciones.';
 
   const content = useRef<HTMLDivElement>(null);
   /** El último casillero donde estuvo: al pasar de alumno, el foco vuelve ahí. */
@@ -274,7 +281,7 @@ export function StudentPanel({
               </Link>
             </Notice>
           )}
-          {!readOnly && <NameForm key={`name-${student.id}`} student={student} onSaved={onNameSaved} />}
+          {!readOnly && <NameForm key={`name-${student.id}`} student={student} onSaved={onSaved} />}
           {/* Sin `key`: al pasar de alumno el casillero con foco es el mismo y no se pierde nada. */}
           <GradeGrid
             student={student}
@@ -282,20 +289,27 @@ export function StudentPanel({
             onStep={go}
             onCellFocus={(position) => (lastCell.current = position)}
           />
+          <Observations
+            key={`observations-${student.id}`}
+            student={student}
+            readOnly={readOnly}
+            onUnsaved={setWriting}
+            onSaved={onSaved}
+          />
           {!readOnly && (
             <div className="flex flex-col items-start border-t border-rule pt-3">
               <Button
                 variant="quiet"
                 icon={Archive}
-                disabled={unsaved || busy}
-                aria-describedby={unsaved ? archiveHintId : undefined}
+                disabled={!!pending || busy}
+                aria-describedby={pending ? archiveHintId : undefined}
                 onClick={() => onArchive(student)}
               >
                 Archivar alumno
               </Button>
-              {unsaved && (
+              {pending && (
                 <p id={archiveHintId} className="text-xs text-muted">
-                  Para archivar, primero tienen que guardarse las notas.
+                  {pending}
                 </p>
               )}
             </div>

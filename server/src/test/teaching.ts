@@ -1,5 +1,5 @@
 import type { Course } from '@gestora/shared/courses';
-import type { Student } from '@gestora/shared/students';
+import type { Student, StudentDetail } from '@gestora/shared/students';
 import request from 'supertest';
 import { expect } from 'vitest';
 import { testApp } from '../modules/auth/__tests__/http';
@@ -58,7 +58,7 @@ export async function createStudentAs(
   return res.body.data.student;
 }
 
-export async function getStudentAs(token: string, studentId: string): Promise<Student> {
+export async function getStudentAs(token: string, studentId: string): Promise<StudentDetail> {
   const res = await call('get', `/students/${studentId}`, token);
   expect(res.status).toBe(200);
   return res.body.data.student;

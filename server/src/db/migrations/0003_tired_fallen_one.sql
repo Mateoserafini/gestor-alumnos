@@ -1,0 +1,1 @@
+ALTER TABLE "students" ADD COLUMN "observations" varchar(5000) DEFAULT '' NOT NULL;

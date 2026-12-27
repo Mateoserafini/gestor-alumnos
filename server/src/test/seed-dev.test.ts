@@ -1,5 +1,5 @@
 import type { Course } from '@gestora/shared/courses';
-import type { Student } from '@gestora/shared/students';
+import { updateStudentInputSchema, type Student } from '@gestora/shared/students';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -65,6 +65,30 @@ async function demoSnapshot() {
 
 describe('seedDemo', () => {
   beforeEach(resetTables);
+
+  it('da observaciones a unos pocos alumnos, siempre las mismas', { timeout: 120_000 }, async () => {
+    const written = async () => {
+      const rows = await getDb().select().from(students);
+      return rows
+        .filter((row) => row.observations !== '')
+        .map((row) => `${row.lastName}, ${row.firstName}: ${row.observations}`)
+        .sort();
+    };
+    await seedDemo({ passwordCost: 4 });
+    const first = await written();
+    await seedDemo({ passwordCost: 4 });
+
+    expect(await written()).toEqual(first);
+    const total = (await getDb().select().from(students)).length;
+    expect(first.length).toBeGreaterThanOrEqual(6);
+    expect(first.length).toBeLessThan(total / 4);
+    // Alguna con más de un renglón, y todas dentro de lo que admite la app.
+    expect(first.some((note) => note.includes('\n'))).toBe(true);
+    for (const row of await getDb().select().from(students)) {
+      const { observations } = row;
+      expect(updateStudentInputSchema.parse({ observations }).observations).toBe(observations);
+    }
+  });
 
   it('arma siempre lo mismo y no toca otras cuentas', { timeout: 120_000 }, async () => {
     const other = await createTeacher();

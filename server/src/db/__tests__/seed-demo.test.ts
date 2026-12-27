@@ -36,7 +36,7 @@ async function contents(email: string) {
   const { rows } = await getDb().execute(sql`
     select c.school, c.subject, c.grade_division, c.school_year, c.shift, c.color, c.icon,
       c.position, c.nucleus_count, c.passing_score, c.archived_at is not null as archived,
-      s.first_name, s.last_name, g.nucleus, g.attempt, g.score, g.absent
+      s.first_name, s.last_name, s.observations, g.nucleus, g.attempt, g.score, g.absent
     from users u
     join courses c on c.user_id = u.id
     join students s on s.course_id = c.id

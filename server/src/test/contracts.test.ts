@@ -1,6 +1,10 @@
 import { courseResponseSchema, coursesResponseSchema } from '@gestora/shared/courses';
 import { gradeResponseSchema } from '@gestora/shared/grades';
-import { studentResponseSchema, studentsResponseSchema } from '@gestora/shared/students';
+import {
+  studentDetailResponseSchema,
+  studentResponseSchema,
+  studentsResponseSchema,
+} from '@gestora/shared/students';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { getDb } from '../config/db';
 import { students } from '../db/schema/index';
@@ -34,8 +38,8 @@ describe('respuestas', () => {
       ['put', `${own}/grades/2/makeup_1`, { absent: true }, gradeResponseSchema],
       ['delete', `${own}/grades/2/makeup_1`, undefined, gradeResponseSchema],
       ['get', `/courses/${course.id}/students`, undefined, studentsResponseSchema],
-      ['get', own, undefined, studentResponseSchema],
-      ['patch', own, {}, studentResponseSchema],
+      ['get', own, undefined, studentDetailResponseSchema],
+      ['patch', own, {}, studentDetailResponseSchema],
       ['post', `${own}/archive`, undefined, studentResponseSchema],
       ['post', `${own}/restore`, undefined, studentResponseSchema],
       ['post', `/courses/${course.id}/archive`, undefined, courseResponseSchema],
