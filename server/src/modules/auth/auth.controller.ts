@@ -26,6 +26,7 @@ import {
   googleRejected,
   googleSignIn,
   loginUser,
+  logoutAllSessions,
   logoutSession,
   refreshSession,
   registerUser,
@@ -145,9 +146,9 @@ export const reset = (options: AuthOptions) =>
   endpoint(
     { body: resetPasswordInputSchema, response: z.void(), status: () => 204 },
     async ({ body }) => {
-      const { now } = mailOf(options, NO_RESET);
+      const mail = mailOf(options, NO_RESET);
       const { passwordCost } = options;
-      await resetPassword(body.token, body.password, { passwordCost, now });
+      await resetPassword(body.token, body.password, { passwordCost, ...mail });
     },
   );
 
@@ -172,6 +173,15 @@ export const logout = endpoint(
   { response: z.void(), status: () => 204 },
   async ({ req, res }) => {
     await logoutSession(readRefreshCookie(req));
+    clearRefreshCookie(res);
+  },
+);
+
+/** Va después de `requireAuth`. */
+export const logoutAll = endpoint(
+  { response: z.void(), status: () => 204 },
+  async ({ req, res }) => {
+    await logoutAllSessions(getUserId(req));
     clearRefreshCookie(res);
   },
 );

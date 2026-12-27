@@ -1,10 +1,13 @@
 import { Router } from 'express';
 import {
   accountMailRateLimit,
+  accountRateLimit,
   authRateLimit,
   emailMailRateLimit,
   linkPasswordRateLimit,
   loginEmailRateLimit,
+  logoutRateLimit,
+  refreshRateLimit,
 } from '../../core/middleware/rate-limit';
 import { requireAuth } from '../../core/middleware/require-auth';
 import * as controller from './auth.controller';
@@ -53,11 +56,8 @@ export function createAuthRouter(options: controller.AuthOptions): Router {
     loginEmailRateLimit(),
     controller.login(options),
   );
-  router.post(
-    '/refresh',
-    authRateLimit('refresh', REFRESH_LIMIT_MAX),
-    controller.refresh(options),
-  );
-  router.post('/logout', authRateLimit('logout', RATE_LIMIT_MAX), controller.logout);
+  router.post('/refresh', refreshRateLimit(REFRESH_LIMIT_MAX), controller.refresh(options));
+  router.post('/logout', logoutRateLimit(RATE_LIMIT_MAX), controller.logout);
+  router.post('/logout-all', requireAuth, accountRateLimit(), controller.logoutAll);
   return router;
 }

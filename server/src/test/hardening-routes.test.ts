@@ -105,6 +105,7 @@ describe('email sin verificar', () => {
     'get /api/v1/me',
     'patch /api/v1/me',
     'post /api/v1/auth/resend-verification',
+    'post /api/v1/auth/logout-all',
   ];
   const DATA = PRIVATE.filter((route) => !WITHOUT_VERIFYING.includes(nameOf(route)));
 
@@ -263,6 +264,7 @@ describe('matriz de acceso entre dos profesoras', () => {
       'get /api/v1/courses',
       'get /api/v1/me',
       'patch /api/v1/me',
+      'post /api/v1/auth/logout-all',
       'post /api/v1/auth/resend-verification',
       'post /api/v1/courses',
       'put /api/v1/courses/order',

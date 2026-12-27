@@ -2,6 +2,7 @@ import { loginInputSchema, verifyEmailInputSchema } from '@gestora/shared/auth';
 import { sql } from 'drizzle-orm';
 import type { Request, RequestHandler } from 'express';
 import {
+  ipKeyGenerator,
   rateLimit,
   type Options,
   type RateLimitRequestHandler,
@@ -9,12 +10,26 @@ import {
 } from 'express-rate-limit';
 import { getDb } from '../../config/db';
 import { emailVerificationTokens } from '../../db/schema/index';
+import { readRefreshCookie } from '../../modules/auth/auth.cookies';
 import { findMailTokenAccount, findUserById } from '../../modules/auth/auth.repository';
-import { hashToken, loginAttemptKey } from '../../modules/auth/tokens';
+import { hashToken, loginAttemptKey, verifyRefreshToken } from '../../modules/auth/tokens';
 import { AppError } from '../errors/app-error';
 import { getUserId } from './require-auth';
 
 const WINDOW_MS = 15 * 60 * 1000;
+const PURGE_BATCH = 100;
+
+/**
+ * Las claves llevan la IP, que no se guarda más allá de su ventana. Sin cron: quien abre una ventana
+ * borra un lote de vencidas (más de las que agrega). `skip locked`: no espera a nadie.
+ */
+async function purgeExpired(): Promise<void> {
+  await getDb().execute(sql`
+    delete from rate_limits where key = any(array(
+      select key from rate_limits where reset_at <= now() limit ${PURGE_BATCH} for update skip locked
+    ))
+  `);
+}
 
 /** Store de express-rate-limit sobre Postgres: el contador sobrevive entre instancias serverless. */
 class PostgresStore implements Store {
@@ -43,7 +58,9 @@ class PostgresStore implements Store {
       returning hits, reset_at
     `);
     const row = result.rows[0]!;
-    return { totalHits: Number(row.hits), resetTime: new Date(row.reset_at) };
+    const totalHits = Number(row.hits);
+    if (totalHits === 1) await purgeExpired();
+    return { totalHits, resetTime: new Date(row.reset_at) };
   }
 
   async decrement(key: string): Promise<void> {
@@ -90,6 +107,30 @@ function limiter(
 
 /** Tope por IP en ventanas de 15 minutos; cada `name` lleva su propio contador. */
 export const authRateLimit = (name: string, max: number) => limiter(`auth:${name}`, max);
+
+/**
+ * La cuenta de una cookie de sesión firmada por el server y sin vencer, sin tocar la base. Refresh y
+ * logout no comparten con quien usa la misma IP (un colegio) el tope de quien la trae.
+ */
+async function cookieAccount(req: Request): Promise<string | undefined> {
+  const token = readRefreshCookie(req);
+  return token ? verifyRefreshToken(token).catch(() => undefined) : undefined;
+}
+
+/** Con sesión cuenta por cuenta; sin ella, por IP. */
+export const refreshRateLimit = (max: number) =>
+  limiter('auth:refresh', max, {
+    keyGenerator: async (req) => {
+      const account = await cookieAccount(req);
+      return account ? `account:${account}` : ipKeyGenerator(req.ip!);
+    },
+  });
+
+/** Salir con su sesión tiene que andar siempre: el tope es solo para quien no la trae. */
+export const logoutRateLimit = (max: number) =>
+  limiter('auth:logout', max, {
+    skip: async (req) => (await cookieAccount(req)) !== undefined,
+  });
 
 /** Mails por hora a una misma dirección o cuenta: nadie puede llenar una casilla. */
 const MAILS_MAX = 5;

@@ -1,11 +1,12 @@
 // Qué se publica en Vercel (Build Output API v3): rutas, cabeceras y la función.
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const GOOGLE = 'https://accounts.google.com/gsi/';
 
 /** Las de la API las pone helmet; estas son para las páginas y los estáticos. */
-const SECURITY_HEADERS = {
+export const SECURITY_HEADERS = {
   'Strict-Transport-Security': 'max-age=63072000; includeSubDomains',
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
@@ -29,6 +30,19 @@ const SECURITY_HEADERS = {
     "base-uri 'none'",
     "form-action 'self'",
   ].join('; '),
+};
+
+/**
+ * Plugin de Vite. El service worker precachea index.html junto con sus cabeceras y solo lo vuelve a
+ * bajar si cambia el archivo: con su hash adentro, un cambio de cabeceras llega a la app instalada.
+ */
+export const securityStamp = (headers = SECURITY_HEADERS) => {
+  const hash = createHash('sha256').update(JSON.stringify(headers)).digest('hex').slice(0, 12);
+  return {
+    name: 'gestora:security-stamp',
+    transformIndexHtml: (html) =>
+      html.replace('</head>', `  <meta name="security-headers" content="${hash}" />\n  </head>`),
+  };
 };
 
 export const outputConfig = () => ({

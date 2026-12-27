@@ -83,6 +83,42 @@ describe('rate limiting en /auth/*', () => {
     expect(res.headers['set-cookie']).toBeUndefined();
   }, 30_000);
 
+  // M2: la IP del colegio la comparten muchos; uno solo no puede dejar a otra sin salir ni renovar.
+  const logout = (cookie?: string) => {
+    const req = request(app).post('/api/v1/auth/logout');
+    return cookie ? req.set('Cookie', cookie) : req;
+  };
+
+  it.each([
+    ['sin cookie', undefined],
+    ['con una cookie inventada', 'refresh_token=inventada'],
+  ])('agotar el tope de logout %s no impide salir a quien trae su sesión', async (_name, junk) => {
+    const hers = cookieOf(await register(app));
+    await exhaust(() => logout(junk));
+    expect((await logout(junk)).status).toBe(429);
+
+    const res = await logout(hers);
+    expect(res.status).toBe(204);
+    expect(res.headers['set-cookie']![0]).toMatch(/^refresh_token=;.*Expires=Thu, 01 Jan 1970/);
+    expect((await refresh(app, hers)).status).toBe(401);
+  });
+
+  it('agotar el tope de refresh sin sesión no impide renovar a quien trae la suya', async () => {
+    const hers = cookieOf(await register(app));
+    await exhaust(() => refresh(app), 200);
+    expect((await refresh(app)).status).toBe(429);
+    expect((await refresh(app, hers)).status).toBe(200);
+  }, 30_000);
+
+  it('otra cuenta que agota su tope de refresh no gasta el de ella, en la misma IP', async () => {
+    const hers = cookieOf(await register(app));
+    const his = cookieOf(await register(app, { ...ana, email: 'berta@example.test' }));
+    // Dentro de la tolerancia, repetir el mismo token no abre otra sesión.
+    await exhaust(() => refresh(app, his), 200);
+    expect((await refresh(app, his)).status).toBe(429);
+    expect((await refresh(app, hers)).status).toBe(200);
+  }, 30_000);
+
   it('en local no se puede esquivar cambiando X-Forwarded-For', async () => {
     // App nueva: la librería solo valida las cabeceras en el primer pedido de cada limitador.
     const local = testApp();
@@ -108,6 +144,59 @@ describe('rate limiting en /auth/*', () => {
   it('no limita GET /me', async () => {
     const token = (await register(app)).body.data.accessToken;
     await exhaust(() => getMe(app, token), 25);
+  });
+});
+
+describe('contadores vencidos (guardan IPs)', () => {
+  const expired = (n: number) =>
+    getDb().execute(sql`
+      insert into rate_limits (key, hits, reset_at)
+      select 'auth:login:192.0.2.' || i, 1, now() - interval '1 second' from generate_series(1, ${n}) i
+    `);
+  const keys = async () =>
+    (await getDb().execute<{ key: string }>(sql`select key from rate_limits order by key`)).rows.map(
+      (row) => row.key,
+    );
+  const dead = async () => (await keys()).filter((key) => key.includes('192.0.2.')).length;
+  /** Un pedido que abre una ventana nueva. */
+  const newWindow = (path = 'logout') => request(app).post(`/api/v1/auth/${path}`).send({});
+
+  it('se borran de a 100 cuando se abre una ventana, sin tocar los vigentes', async () => {
+    await expired(150);
+    await getDb().execute(sql`
+      insert into rate_limits (key, hits, reset_at)
+      values ('auth:vigente', 7, now() + interval '1 minute')
+    `);
+
+    expect((await newWindow()).status).toBe(204);
+    expect(await dead()).toBe(50);
+    expect((await newWindow('refresh')).status).toBe(401);
+    expect(await dead()).toBe(0);
+    expect(await keys()).toEqual([
+      expect.stringMatching(/^auth:logout:/),
+      expect.stringMatching(/^auth:refresh:/),
+      'auth:vigente',
+    ]);
+  });
+
+  it('no espera a un contador que otro pedido tiene tomado', async () => {
+    await expired(3);
+    await getDb().transaction(async (tx) => {
+      await tx.execute(sql`select 1 from rate_limits where key = 'auth:login:192.0.2.1' for update`);
+      expect((await newWindow()).status).toBe(204);
+      expect(await dead()).toBe(1);
+    });
+  });
+
+  it('con pedidos a la vez no falla ninguno y cuenta igual', async () => {
+    await expired(500);
+    const paths = ['logout', 'refresh', 'login', 'register', 'google', 'verify-email'];
+    const results = await Promise.all([...paths, ...paths, ...paths].map((path) => newWindow(path)));
+    for (const res of results) expect(res.status).toBeLessThan(500);
+    const { rows } = await getDb().execute(
+      sql`select hits from rate_limits where key like 'auth:logout:%'`,
+    );
+    expect(rows).toEqual([{ hits: 3 }]);
   });
 });
 

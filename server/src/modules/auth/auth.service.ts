@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { LoginInput, PublicUser, RegisterInput, Theme } from '@gestora/shared/auth';
 import { type Executor, getDb, isUniqueViolation } from '../../config/db';
-import { AppError } from '../../core/errors/app-error';
+import { AppError, UnauthorizedError } from '../../core/errors/app-error';
 import * as repo from './auth.repository';
 import type { GoogleIdentity } from './google-verifier';
 import { hashPassword, unmatchableHash, verifyPassword } from './password';
@@ -221,6 +221,17 @@ export async function refreshSession(token: string | undefined, now: Date): Prom
 
   if (!session) throw invalidSession();
   return session;
+}
+
+/**
+ * Cierra las sesiones de todos los dispositivos. Los access tokens ya emitidos no se revocan: sirven
+ * hasta que vencen.
+ */
+export async function logoutAllSessions(userId: string): Promise<void> {
+  await getDb().transaction(async (tx) => {
+    if (!(await repo.lockUser(tx, userId))) throw new UnauthorizedError();
+    await repo.deleteAllRefreshTokens(tx, userId);
+  });
 }
 
 /** Cierra la sesión entera: el token presentado, sus antecesores y sus sucesores. */

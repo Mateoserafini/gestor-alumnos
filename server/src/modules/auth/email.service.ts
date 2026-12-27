@@ -8,7 +8,13 @@ import { clearLoginFailures } from '../../core/middleware/rate-limit';
 import { emailVerificationTokens, passwordResetTokens } from '../../db/schema/index';
 import * as repo from './auth.repository';
 import { claimAccount, issueSession, type CredentialsOptions, type Session } from './auth.service';
-import { MailerError, passwordResetEmail, verificationEmail, type Mailer } from './mailer';
+import {
+  MailerError,
+  passwordChangedEmail,
+  passwordResetEmail,
+  verificationEmail,
+  type Mailer,
+} from './mailer';
 import { hashPassword, unmatchableHash, verifyPassword } from './password';
 import { hashToken } from './tokens';
 
@@ -152,7 +158,7 @@ export async function verifyEmail(
 export async function resetPassword(
   token: string,
   password: string,
-  { passwordCost, now }: { passwordCost: number; now: Date },
+  { passwordCost, mailer, appUrl, now }: MailOptions & { passwordCost: number },
 ): Promise<void> {
   const invalid = () => invalidLink('para cambiar la contraseña');
   // Antes de gastar bcrypt en un link que no existe o venció.
@@ -170,4 +176,6 @@ export async function resetPassword(
   await clearLoginFailures(account.email).catch((err: unknown) =>
     logError('auth.reset.clear_login_failures_failed', err),
   );
+  // El aviso, por si no fue ella. Tampoco puede hacer fallar el cambio.
+  await mailer(passwordChangedEmail(account, `${appUrl}/forgot-password`)).catch(logSendFailure);
 }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,6 +11,8 @@ import {
   FUNCTION_CONFIG,
   outputConfig,
   resolveRequest,
+  SECURITY_HEADERS,
+  securityStamp,
 } from '../lib/vercel-output.mjs';
 
 const ignore = fileURLToPath(new URL('../vercel-ignore.mjs', import.meta.url));
@@ -112,6 +115,27 @@ test('toda la API va a la función, sin las cabeceras de los estáticos', () => 
     const { kind, headers } = request(path);
     assert.deepEqual([kind, headers], ['function', {}], path);
   }
+});
+
+// index.html se precachea con sus cabeceras: si solo cambian ellas, tiene que cambiar el archivo.
+test('otras cabeceras de seguridad dan otro index.html y otra revisión precacheada', async () => {
+  const html = readFileSync(new URL('../../client/index.html', import.meta.url), 'utf8');
+  const built = (headers) => securityStamp(headers).transformIndexHtml(html);
+  // Como calcula la revisión Workbox.
+  const revision = (file) => createHash('md5').update(file).digest('hex');
+
+  assert.equal(built({ ...SECURITY_HEADERS }), built(SECURITY_HEADERS));
+  const changed = { ...SECURITY_HEADERS, 'X-Frame-Options': 'SAMEORIGIN' };
+  assert.notEqual(revision(built(changed)), revision(built(SECURITY_HEADERS)));
+  // Solo una etiqueta <meta>: la CSP no deja scripts en línea.
+  const stamp = /\n {4}<meta name="security-headers" content="[0-9a-f]{12}" \/>/;
+  assert.match(built(SECURITY_HEADERS), stamp);
+  assert.equal(built(SECURITY_HEADERS).replace(stamp, ''), html);
+
+  const { default: vite } = await import('../../client/vite.config.ts');
+  const plugin = vite.plugins.flat().find(({ name }) => name === securityStamp().name);
+  assert.ok(plugin, 'el build del client no pone la marca');
+  assert.equal(plugin.transformIndexHtml(html), built(SECURITY_HEADERS));
 });
 
 test('la función es Node 26 en São Paulo', () => {

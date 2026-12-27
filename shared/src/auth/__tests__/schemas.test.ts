@@ -49,4 +49,12 @@ describe('updateMeInputSchema', () => {
     expect(updateMeInputSchema.safeParse({ accentColor: '#12345' }).success).toBe(false);
     expect(updateMeInputSchema.safeParse({ theme: 'blue' }).success).toBe(false);
   });
+
+  // El color entero y nada más: se pega en el estilo de la página.
+  it.each(['x#123456', '#123456x', '#1234567', 'red;#123456', 'url(#123456)'])(
+    'rechaza el color %s',
+    (accentColor) => {
+      expect(updateMeInputSchema.safeParse({ accentColor }).success).toBe(false);
+    },
+  );
 });

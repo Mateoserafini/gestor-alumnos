@@ -130,6 +130,15 @@ export const verificationEmail = ({ email }: { email: string }, link: string) =>
     ],
   });
 
+/** El link no lleva token: es la pantalla de "olvidé mi contraseña". */
+export const passwordChangedEmail = ({ email }: { email: string }, link: string) =>
+  linkEmail(email, link, {
+    subject: `Tu contraseña cambió en ${APP_NAME}`,
+    intro: `La contraseña de tu cuenta de ${APP_NAME} se acaba de cambiar. Si no fuiste vos, alguien pudo entrar a tu correo: cambiá primero la contraseña de tu correo y después pedí una nueva para la app acá:`,
+    action: 'Pedir una contraseña nueva',
+    outro: ['Si fuiste vos, no hace falta que hagas nada.'],
+  });
+
 export const passwordResetEmail = ({ email }: { email: string }, link: string) =>
   linkEmail(email, link, {
     subject: `Cambiá tu contraseña de ${APP_NAME}`,

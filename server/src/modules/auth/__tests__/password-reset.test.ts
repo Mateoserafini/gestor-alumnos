@@ -292,6 +292,64 @@ describe('cambiar la contraseña', () => {
   });
 });
 
+describe('el aviso de contraseña cambiada', () => {
+  const SUBJECT = 'Tu contraseña cambió en Gestora de Alumnos';
+
+  it('llega a la casilla de la cuenta, sin token ni nombre, con qué hacer si no fue ella', async () => {
+    await teacher();
+    await forgot();
+    const token = mail.tokenFor();
+    mail.sent.length = 0;
+
+    expect((await reset(token)).status).toBe(204);
+    expect(mail.sent).toHaveLength(1);
+    const message = mail.sent[0]!;
+    expect(message.to).toBe(ana.email);
+    expect(message.subject).toBe(SUBJECT);
+    expect(message.link).toBe('http://localhost:5174/forgot-password');
+    expect(message.text).toContain('Si no fuiste vos');
+    expect(message.text).toContain('contraseña de tu correo');
+    expect(message.text).toContain(message.link);
+    for (const body of [message.text, message.html]) {
+      for (const secret of ['#token=', token, ana.name, NEW_PASSWORD]) {
+        expect(body).not.toContain(secret);
+      }
+    }
+  });
+
+  it('si el cambio no se hace, no avisa', async () => {
+    await teacher();
+    await forgot();
+    const token = mail.tokenFor();
+    mail.sent.length = 0;
+    expect((await reset('a'.repeat(43))).status).toBe(400);
+    expect((await reset(token, 'corta')).status).toBe(400);
+    advance(HALF_HOUR);
+    expect((await reset(token)).status).toBe(400);
+    expect(mail.sent).toEqual([]);
+  });
+
+  it('si el aviso no sale, la contraseña igual cambió y el log no lleva el email', async () => {
+    await teacher();
+    await forgot();
+    const logs: string[] = [];
+    vi.spyOn(console, 'error').mockImplementation((...args) => void logs.push(args.join(' ')));
+    const failing = testApp({
+      mailer: async () => {
+        throw new MailerError('Resend respondió 500');
+      },
+    });
+    const res = await post(failing, 'reset-password', {
+      token: mail.tokenFor(),
+      password: NEW_PASSWORD,
+    });
+    expect(res.status).toBe(204);
+    expect((await signIn(NEW_PASSWORD)).status).toBe(200);
+    expect(logs.join('\n')).toContain('auth.mail.send_failed');
+    expect(logs.join('\n')).not.toContain(ana.email);
+  });
+});
+
 describe('lo que tarda pedir el link', () => {
   const FLOOR = 400;
   const took = async (target: ReturnType<typeof testApp>, email: string) => {
