@@ -3,7 +3,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { useLocation } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../../app/AppRoutes';
 import { createApiClient } from '../../../core/api/client';
 import { authConfig, failure, fakeApi, json, noSession, session } from '../../../test/fakeApi';
@@ -339,6 +339,94 @@ describe('ingreso con Google', () => {
     await credential('malo');
     expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo con Google.');
     await title('Entrá a tu cuenta');
+  });
+
+  describe('con el script de Google en la página', () => {
+    const reload = vi.fn();
+    const withGoogle = { '/auth/config': () => authConfig({ google: GOOGLE }) };
+
+    /** Como queda la página de verdad: el script de Google agregado. jsdom no lo baja. */
+    function fakeLoadedGoogle() {
+      const element = document.createElement('script');
+      element.src = 'https://accounts.google.com/gsi/client';
+      document.head.appendChild(element);
+      return fakeGoogle();
+    }
+
+    beforeEach(() => {
+      reload.mockReset();
+      vi.stubGlobal('location', { origin: window.location.origin, reload });
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    /** La página no muestra datos ni pide alumnos o cursos: se vuelve a cargar de cero. */
+    async function expectFreshLoad(calls: (path: string) => unknown[], path: string) {
+      await waitFor(() => expect(reload).toHaveBeenCalled());
+      expect(location()).toBe(path);
+      expect(screen.queryByRole('heading', { name: 'Tus cursos' })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('heading', { name: 'Entrá a tu cuenta' }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByText('ana@example.com')).not.toBeInTheDocument();
+      expect(calls('/courses')).toHaveLength(0);
+      expect(calls('/courses?archived=true')).toHaveLength(0);
+    }
+
+    it('entrar con Google vuelve a cargar la app en la página pedida', async () => {
+      const { credential } = fakeLoadedGoogle();
+      const { calls } = setup('/archived', { ...withGoogle, '/auth/google': () => session() });
+      await screen.findByText('Continuar con Google');
+      expect(location()).toBe('/login');
+      await credential('token-de-google');
+      await expectFreshLoad(calls, '/archived');
+    });
+
+    it('entrar con contraseña en esa misma página también', async () => {
+      fakeLoadedGoogle();
+      const { user, calls } = setup('/login', {
+        ...withGoogle,
+        '/auth/login': () => session(),
+      });
+      await screen.findByText('Continuar con Google');
+      await user.type(screen.getByLabelText('Email'), 'ana@example.com');
+      await user.type(screen.getByLabelText('Contraseña'), 'secreta-123{Enter}');
+      await expectFreshLoad(calls, '/');
+    });
+
+    it('con la sesión vencida lo dice, y al entrar vuelve adonde estaba', async () => {
+      const { credential } = fakeLoadedGoogle();
+      script()!.remove();
+      const { handlers, calls } = setup('/archived', {
+        ...withGoogle,
+        '/auth/refresh': () => session(),
+        '/auth/google': () => session(),
+        '/courses?archived=true': () => json(200, { data: { courses: [] } }),
+      });
+      await title('Cursos archivados');
+      expect(reload).not.toHaveBeenCalled();
+      handlers['/auth/refresh'] = noSession;
+      handlers['/me'] = () => failure(401, 'UNAUTHORIZED');
+      await act(async () => void window.dispatchEvent(new Event('focus')));
+      await screen.findByText('Tu sesión venció. Entrá de nuevo para seguir.');
+      // Ahora el ingreso baja el script.
+      document.head.appendChild(
+        Object.assign(document.createElement('script'), {
+          src: 'https://accounts.google.com/gsi/client',
+        }),
+      );
+      await screen.findByText('Continuar con Google');
+      const before = calls('/courses?archived=true').length;
+      await credential('token-de-google');
+      await waitFor(() => expect(reload).toHaveBeenCalled());
+      expect(location()).toBe('/archived');
+      expect(calls('/courses?archived=true')).toHaveLength(before);
+    });
+
+    it('sin el script, con la sesión guardada se ve la app sin recargar', async () => {
+      setup('/', { ...withGoogle, '/auth/refresh': () => session() });
+      await title('Tus cursos');
+      expect(reload).not.toHaveBeenCalled();
+    });
   });
 
   it('carga el script de Google en el ingreso, solo si está configurado', async () => {

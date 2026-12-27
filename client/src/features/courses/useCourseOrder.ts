@@ -14,6 +14,12 @@ function inOrder(courses: Course[], ids: string[]) {
   );
 }
 
+/**
+ * El último movimiento, también entre una visita al panel y la siguiente: solo él decide qué se ve
+ * y qué se avisa.
+ */
+let latest = 0;
+
 /** El orden de las carpetas: se ve apenas las suelta y, si no se puede guardar, vuelve atrás. */
 export function useCourseOrder(
   courses: Course[] | undefined,
@@ -22,8 +28,6 @@ export function useCourseOrder(
 ) {
   const { mutateAsync } = useReorderCourses();
   const [pending, setPending] = useState<string[] | null>(null);
-  /** Solo el último movimiento decide qué se ve y qué se avisa. */
-  const latest = useRef(0);
   const { reportLost } = usePanelMemory();
   /** Si ya salió del panel, el aviso de esta pantalla no lo ve nadie. */
   const mounted = useRef(false);
@@ -36,14 +40,14 @@ export function useCourseOrder(
   const ordered = courses && pending ? inOrder(courses, pending) : courses;
 
   async function save(courseIds: string[]) {
-    const turn = ++latest.current;
+    const turn = ++latest;
     dismiss();
     reportLost();
     setPending(courseIds);
     try {
       await mutateAsync(courseIds);
     } catch (error) {
-      if (turn !== latest.current) return;
+      if (turn !== latest) return;
       const stale = error instanceof ApiRequestError && error.code === 'INVALID_COURSE_ORDER';
       const message = stale
         ? 'Tus cursos cambiaron, así que no se guardó el orden. Ya están actualizados: probá de nuevo.'
@@ -51,7 +55,7 @@ export function useCourseOrder(
       if (mounted.current) notify(message, 'error');
       else reportLost(message);
     } finally {
-      if (turn === latest.current) setPending(null);
+      if (turn === latest) setPending(null);
     }
   }
 

@@ -10,7 +10,7 @@ import { ACCENT_COLORS } from '../../../core/design/accentColors';
 import { THEME_STORAGE_KEY } from '../../../core/design/theme';
 import { deferred, failure, fakeApi, json, session, TEACHER } from '../../../test/fakeApi';
 import { TestRouter } from '../../../test/TestRouter';
-import { AuthProvider } from '../../auth/AuthProvider';
+import { AuthProvider, SESSION_CHANNEL } from '../../auth/AuthProvider';
 
 const AZUL = ACCENT_COLORS.find((color) => color.name === 'Azul')!.value!;
 
@@ -238,6 +238,21 @@ describe('otra pestaña', () => {
     expect(radio('Oscuro')).toBeChecked();
   });
 
+  it('lo leído antes de guardar y contestado después no pisa lo nuevo', async () => {
+    const reading = deferred<Response>();
+    const me = account();
+    const { user } = setup({
+      '/me': (init) => (init.method === 'PATCH' ? me(init) : reading.promise),
+    });
+    await opened();
+    await refocus();
+    await user.click(radio('Oscuro'));
+    // El guardado ya terminó: lo que se lee ahora es de antes.
+    await act(async () => reading.resolve(profile()));
+    expect(theme()).toBe('dark');
+    expect(radio('Oscuro')).toBeChecked();
+  });
+
   it('lo leído mientras se guarda no pisa lo nuevo', async () => {
     const saving = deferred<Response>();
     const { user } = setup({
@@ -249,6 +264,78 @@ describe('otra pestaña', () => {
     expect(theme()).toBe('dark');
     await act(async () => saving.resolve(profile({ theme: 'dark' })));
     expect(theme()).toBe('dark');
+  });
+});
+
+describe('cerrar sesión en todos los dispositivos', () => {
+  const closeAll = () =>
+    screen.getByRole('button', { name: 'Cerrar sesión en todos los dispositivos' });
+  const confirmation = () =>
+    screen.queryByRole('dialog', { name: '¿Cerrar sesión en todos los dispositivos?' });
+  const confirm = () => screen.getByRole('button', { name: 'Cerrar en todos' });
+  const signInTitle = () => screen.findByRole('heading', { name: 'Entrá a tu cuenta' });
+  const noContent = () => json(204);
+
+  it('avisa que los otros dispositivos pueden tardar y pide confirmar', async () => {
+    const { user, calls } = setup({ '/auth/logout-all': noContent });
+    await opened();
+    expect(screen.getByRole('main')).toHaveTextContent(
+      'Los otros dispositivos pueden tardar hasta 15 minutos en cerrarse.',
+    );
+    await user.click(closeAll());
+    expect(confirmation()).toHaveTextContent('hasta 15 minutos');
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(confirmation()).not.toBeInTheDocument();
+    expect(calls('/auth/logout-all')).toHaveLength(0);
+    expect(closeAll()).toBeInTheDocument();
+  });
+
+  it('al confirmar la cierra acá y avisa a las otras pestañas', async () => {
+    const other = new BroadcastChannel(SESSION_CHANNEL);
+    const message = new Promise((resolve) => {
+      other.onmessage = (event) => resolve(event.data);
+    });
+    const { user, calls } = setup({ '/auth/logout-all': noContent });
+    await opened();
+    await user.click(closeAll());
+    await user.click(confirm());
+    await signInTitle();
+    expect(calls('/auth/logout-all')).toHaveLength(1);
+    expect(calls('/auth/logout')).toHaveLength(0);
+    await expect(message).resolves.toBe('logout');
+    expect(screen.queryByText(/venció/)).toBeNull();
+    other.close();
+  });
+
+  it('si falla dice que las sesiones siguen abiertas y queda adentro', async () => {
+    const { user } = setup({
+      '/auth/logout-all': () => failure(500, 'INTERNAL_ERROR', 'Algo falló.'),
+    });
+    await opened();
+    await user.click(closeAll());
+    await user.click(confirm());
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No se pudieron cerrar las sesiones: siguen abiertas. Algo falló.',
+    );
+    expect(screen.getByRole('heading', { name: 'Preferencias' })).toBeInTheDocument();
+    expect(closeAll()).toBeEnabled();
+  });
+
+  it('con algo sin guardar pregunta antes, como al cerrar sesión', async () => {
+    const { user, calls } = setup({ '/auth/logout-all': noContent });
+    await opened();
+    await user.type(screen.getByLabelText('Nombre'), ' Dos');
+    await user.click(closeAll());
+    await user.click(confirm());
+    const discard = () => screen.getByRole('dialog', { name: '¿Descartar los cambios?' });
+    await user.click(within(discard()).getByRole('button', { name: 'Cancelar' }));
+    expect(calls('/auth/logout-all')).toHaveLength(0);
+    expect(screen.getByLabelText('Nombre')).toHaveValue(`${TEACHER.name} Dos`);
+    await user.click(closeAll());
+    await user.click(confirm());
+    await user.click(within(discard()).getByRole('button', { name: 'Descartar' }));
+    await signInTitle();
+    expect(calls('/auth/logout-all')).toHaveLength(1);
   });
 });
 

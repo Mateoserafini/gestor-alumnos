@@ -1,6 +1,6 @@
 import type { ApiError } from '@gestora/shared/api';
 import type { ErrorRequestHandler, Response } from 'express';
-import { AppError, NotFoundError } from '../errors/app-error';
+import { AppError, INTERNAL_ERROR_MESSAGE, NotFoundError } from '../errors/app-error';
 import { logError } from '../errors/log-error';
 
 function send(
@@ -52,5 +52,5 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, next) => {
     return;
   }
   logError('http.unhandled_error', err);
-  send(res, 500, 'INTERNAL_ERROR', 'Error interno del servidor.');
+  send(res, 500, 'INTERNAL_ERROR', INTERNAL_ERROR_MESSAGE);
 };

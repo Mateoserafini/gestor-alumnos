@@ -51,7 +51,7 @@ export function createGradeStore(api: ApiClient, queryClient: QueryClient) {
   >();
   /** Lo que ven las pantallas: los guardados y los 1 que esperan, que cuentan como sin guardar. */
   let view = saves;
-  /** Terminó la sesión: lo que se mandara ya no podría llegar. */
+  /** Terminó la sesión o entró otra cuenta: lo que se mandara ya no podría llegar, o no es suyo. */
   let closed = false;
 
   function publish() {

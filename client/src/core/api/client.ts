@@ -70,6 +70,8 @@ export function createApiClient(fetchFn: typeof fetch = (...args) => fetch(...ar
   let accessToken: string | null = null;
   /** Cambia al entrar y al salir: lo que llegue tarde de la sesión anterior se descarta. */
   let epoch = 0;
+  /** La cuenta del access token. */
+  let account: string | null = null;
   let refreshing: Promise<AuthResponse> | null = null;
   const listeners = new Set<(event: SessionEvent) => void>();
 
@@ -108,6 +110,9 @@ export function createApiClient(fetchFn: typeof fetch = (...args) => fetch(...ar
   }
 
   function startSession(response: AuthResponse) {
+    // Otra cuenta es otra sesión: lo que se pidió para la anterior no se reintenta con esta.
+    if (account && account !== response.data.user.id) epoch += 1;
+    account = response.data.user.id;
     accessToken = response.data.accessToken;
     emit({ type: 'session', user: response.data.user });
   }
@@ -160,6 +165,7 @@ export function createApiClient(fetchFn: typeof fetch = (...args) => fetch(...ar
       if (error.code !== 'UNAUTHORIZED' || !token) throw error;
       // Si otro pedido ya renovó, alcanza con reintentar.
       if (token === accessToken) await refresh();
+      if (sentIn !== epoch) throw error;
       return send(path, schema, options, accessToken);
     }
   }
@@ -181,6 +187,12 @@ export function createApiClient(fetchFn: typeof fetch = (...args) => fetch(...ar
       // Una renovación en curso cambia la cookie: se espera para cerrar la vigente.
       await refreshing?.catch(() => {});
       await send('/auth/logout', z.undefined(), { method: 'POST' });
+      endSession('logout');
+    },
+    /** Cierra todas las sesiones de la cuenta, también esta. Pide el access token vigente. */
+    async signOutEverywhere(): Promise<void> {
+      await refreshing?.catch(() => {});
+      await request('/auth/logout-all', z.undefined(), { method: 'POST' });
       endSession('logout');
     },
     subscribe(listener: (event: SessionEvent) => void): () => void {

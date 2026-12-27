@@ -219,6 +219,80 @@ describe('cliente HTTP', () => {
     await expect(api.request('/thing', thingSchema)).resolves.toBeDefined();
   });
 
+  it('cerrar en todos los dispositivos manda el token sin cuerpo y termina la sesión', async () => {
+    const { api, calls, events } = setup({
+      '/auth/login': () => session(),
+      '/auth/logout-all': () => json(204),
+    });
+    await signIn(api);
+    await api.signOutEverywhere();
+    const [, init] = calls('/auth/logout-all')[0]!;
+    expect(init?.method).toBe('POST');
+    expect(init?.body).toBeUndefined();
+    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer access-1');
+    expect(events.at(-1)).toEqual({ type: 'ended', reason: 'logout' });
+  });
+
+  it('cerrar en todos los dispositivos renueva un token vencido y reintenta', async () => {
+    const { api, calls, events } = setup({
+      '/auth/login': () => session({}, 'vencido'),
+      '/auth/refresh': () => session({}, 'access-2'),
+      '/auth/logout-all': (init) =>
+        new Headers(init.headers).get('Authorization') === 'Bearer access-2'
+          ? json(204)
+          : unauthorized(),
+    });
+    await signIn(api);
+    await api.signOutEverywhere();
+    expect(calls('/auth/logout-all')).toHaveLength(2);
+    expect(events.at(-1)).toEqual({ type: 'ended', reason: 'logout' });
+  });
+
+  it.each([
+    [429, 'RATE_LIMITED'],
+    [500, 'INTERNAL_ERROR'],
+  ])('si cerrar en todos responde %i, la sesión sigue abierta', async (status, code) => {
+    const { api, events } = setup({
+      '/auth/login': () => session(),
+      '/auth/logout-all': () => failure(status, code),
+      '/thing': guarded('access-1'),
+    });
+    await signIn(api);
+    await expect(rejection(api.signOutEverywhere())).resolves.toMatchObject({ status });
+    expect(events.map((event) => event.type)).toEqual(['session']);
+    await expect(api.request('/thing', thingSchema)).resolves.toBeDefined();
+  });
+
+  const BEA = { id: '9b2d6c10-1f55-4c8e-8a2e-0d7c4b5a6e22', name: 'Bea Inventada' };
+
+  it('si al renovar aparece otra cuenta, el pedido de la anterior no se reintenta', async () => {
+    const { api, calls } = setup({
+      '/auth/login': () => session(),
+      '/auth/refresh': () => session(BEA, 'access-bea'),
+      '/thing': guarded('access-bea'),
+    });
+    await signIn(api);
+    await expect(rejection(api.request('/thing', thingSchema))).resolves.toMatchObject({
+      code: 'UNAUTHORIZED',
+    });
+    expect(calls('/thing')).toHaveLength(1);
+  });
+
+  it('un pedido que contesta 401 después del cambio de cuenta no se reintenta', async () => {
+    const slow = deferred<Response>();
+    const { api, calls } = setup({
+      '/auth/login': () => session(),
+      '/auth/refresh': () => session(BEA, 'access-bea'),
+      '/thing': () => slow.promise,
+    });
+    await signIn(api);
+    const pending = rejection(api.request('/thing', thingSchema, { method: 'PATCH', body: {} }));
+    await api.refresh();
+    slow.resolve(unauthorized());
+    await expect(pending).resolves.toMatchObject({ code: 'UNAUTHORIZED' });
+    expect(calls('/thing')).toHaveLength(1);
+  });
+
   it('cerrar sesión espera la renovación en curso', async () => {
     const pending = deferred<Response>();
     const { api, calls } = setup({ '/auth/refresh': () => pending.promise });

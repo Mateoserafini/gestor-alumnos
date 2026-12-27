@@ -21,14 +21,19 @@ const PURGE_BATCH = 100;
 
 /**
  * Las claves llevan la IP, que no se guarda más allá de su ventana. Sin cron: quien abre una ventana
- * borra un lote de vencidas (más de las que agrega). `skip locked`: no espera a nadie.
+ * borra un lote de vencidas (más de las que agrega). `skip locked`: no espera a nadie. Si falla,
+ * el pedido sigue: la borra la próxima ventana.
  */
 async function purgeExpired(): Promise<void> {
-  await getDb().execute(sql`
-    delete from rate_limits where key = any(array(
-      select key from rate_limits where reset_at <= now() limit ${PURGE_BATCH} for update skip locked
-    ))
-  `);
+  try {
+    await getDb().execute(sql`
+      delete from rate_limits where key = any(array(
+        select key from rate_limits where reset_at <= now() limit ${PURGE_BATCH} for update skip locked
+      ))
+    `);
+  } catch {
+    console.error(JSON.stringify({ event: 'rate_limit.purge_failed' }));
+  }
 }
 
 /** Store de express-rate-limit sobre Postgres: el contador sobrevive entre instancias serverless. */
@@ -118,18 +123,26 @@ async function cookieAccount(req: Request): Promise<string | undefined> {
 }
 
 /** Con sesión cuenta por cuenta; sin ella, por IP. */
-export const refreshRateLimit = (max: number) =>
-  limiter('auth:refresh', max, {
-    keyGenerator: async (req) => {
-      const account = await cookieAccount(req);
-      return account ? `account:${account}` : ipKeyGenerator(req.ip!);
-    },
-  });
+const byCookieAccount: Partial<Options> = {
+  keyGenerator: async (req) => {
+    const account = await cookieAccount(req);
+    return account ? `account:${account}` : ipKeyGenerator(req.ip!);
+  },
+};
 
-/** Salir con su sesión tiene que andar siempre: el tope es solo para quien no la trae. */
+export const refreshRateLimit = (max: number) => limiter('auth:refresh', max, byCookieAccount);
+
+/**
+ * Salidas por cuenta cada 15 minutos. Holgado: salir tiene que andar, pero una cookie firmada y ya
+ * revocada no puede repetirse sin fin.
+ */
+const LOGOUT_ACCOUNT_MAX = 200;
+
+/** `max` es el tope por IP de quien no trae una sesión. */
 export const logoutRateLimit = (max: number) =>
   limiter('auth:logout', max, {
-    skip: async (req) => (await cookieAccount(req)) !== undefined,
+    ...byCookieAccount,
+    limit: async (req) => ((await cookieAccount(req)) ? LOGOUT_ACCOUNT_MAX : max),
   });
 
 /** Mails por hora a una misma dirección o cuenta: nadie puede llenar una casilla. */

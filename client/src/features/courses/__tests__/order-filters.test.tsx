@@ -157,14 +157,32 @@ describe('ordenar carpetas', () => {
 
   it('si no se puede guardar, vuelve como estaba y lo dice', async () => {
     const { user } = setup([A, B, C], '/', {
-      '/courses/order': () => failure(500, 'INTERNAL_ERROR', 'Error interno del servidor.'),
+      '/courses/order': () => failure(500, 'INTERNAL_ERROR', 'Algo falló de nuestro lado. Esperá un momento y probá de nuevo.'),
     });
     await loaded();
     await move(user, '1° A', 'ArrowRight');
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'No se guardó el orden, así que volvió como estaba. Error interno del servidor.',
+      'No se guardó el orden, así que volvió como estaba. Algo falló de nuestro lado. Esperá un momento y probá de nuevo.',
     );
     expect(shown()).toEqual(['1° A', '2° B', '3° C']);
+  });
+
+  it('si falla uno viejo después de salir y volver a ordenar, no dice que se perdió', async () => {
+    const first = deferred<Response>();
+    let calls = 0;
+    const api = setup([A, B, C], '/', {
+      '/courses/order': (init) => (++calls === 1 ? first.promise : api.save(init)),
+    });
+    await loaded();
+    await move(api.user, '1° A', 'ArrowRight');
+    await api.user.click(screen.getByRole('link', { name: 'Cursos archivados' }));
+    await api.user.click(await screen.findByRole('link', { name: 'Tus cursos' }));
+    await loaded();
+    await move(api.user, '1° A', 'ArrowRight', 'ArrowRight');
+    await act(async () => first.resolve(failure(500, 'INTERNAL_ERROR', 'Algo falló.')));
+    await waitFor(() => expect(api.state.courses).toEqual([B, C, A]));
+    await waitFor(() => expect(shown()).toEqual(['2° B', '3° C', '1° A']));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('varios movimientos seguidos se mandan de a uno y queda el último', async () => {

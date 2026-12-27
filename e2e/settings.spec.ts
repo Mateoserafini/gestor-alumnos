@@ -88,12 +88,51 @@ test('tema, color y nombre: se ven en el acto y quedan en la cuenta', async ({
   await page.getByRole('button', { name: 'Usar tema claro' }).click();
   await expect(html(page)).toHaveAttribute('data-theme', 'light');
   expect((await response).status()).toBe(200);
-  await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+  await page.getByRole('button', { name: 'Cerrar sesión', exact: true }).click();
 
   // Sin usuaria no queda su color; en el navegador, solo el tema.
   await expect(heading(page, 'Entrá a tu cuenta')).toBeVisible();
   expect(await seed(page)).toBe('');
   expect(await page.evaluate(() => Object.keys(localStorage))).toEqual(['gestora.theme']);
+});
+
+test('cerrar sesión en todos los dispositivos cierra también la de otro navegador', async ({
+  page,
+  context,
+  browser,
+}, testInfo) => {
+  const email = `todos-${testInfo.project.name}-${Date.now()}@example.com`;
+  await page.goto('/register');
+  await page.getByLabel('Nombre').fill('Profe Inventada');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Contraseña', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Crear cuenta' }).click();
+  await verifyFromCheckEmail(page, email, PASSWORD);
+
+  // Otro equipo, con su propia sesión.
+  const elsewhere = await browser.newContext(testInfo.project.use);
+  const phone = await elsewhere.newPage();
+  await phone.goto('/login');
+  await phone.getByLabel('Email').fill(email);
+  await phone.getByLabel('Contraseña', { exact: true }).fill(PASSWORD);
+  await phone.getByLabel('Contraseña', { exact: true }).press('Enter');
+  await expect(heading(phone, 'Todavía no tenés cursos')).toBeVisible();
+
+  const otherTab = await context.newPage();
+  await otherTab.goto('/');
+  await expect(heading(otherTab, 'Todavía no tenés cursos')).toBeVisible();
+
+  await page.goto('/settings');
+  await page.getByRole('button', { name: 'Cerrar sesión en todos los dispositivos' }).click();
+  await page.getByRole('button', { name: 'Cerrar en todos' }).click();
+  await expect(heading(page, 'Entrá a tu cuenta')).toBeVisible();
+  await expect(heading(otherTab, 'Entrá a tu cuenta')).toBeVisible();
+  await page.reload();
+  await expect(heading(page, 'Entrá a tu cuenta')).toBeVisible();
+  // Al renovar, el otro equipo ya no puede.
+  await phone.reload();
+  await expect(heading(phone, 'Entrá a tu cuenta')).toBeVisible();
+  await elsewhere.close();
 });
 
 /** El mismo cálculo que hace la prueba unitaria, con los colores que dibuja el navegador. */

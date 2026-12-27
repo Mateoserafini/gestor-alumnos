@@ -292,6 +292,28 @@ test('la versión nueva se ofrece, no recarga sola ni con algo sin guardar', asy
   expect(pages.map((entry) => entry.url)).toEqual(['/index.html?__WB_REVISION__=otraversion']);
 });
 
+test('la página de la primera instalación también se entera de la versión nueva', async ({
+  page,
+}) => {
+  // Sin recargar: esta página no tiene ningún service worker al mando.
+  await page.goto(`${origin}/login`);
+  await expect.poll(() => workerState(page), { timeout: 15_000 }).toBe('activated');
+  expect(await controlled(page)).toBe(false);
+  await mark(page);
+
+  deploy();
+  await comeBack(page);
+  await expect(page.getByText('Hay una versión nueva')).toBeVisible();
+  expect(await marked(page)).toBe(true);
+  await Promise.all([
+    page.waitForEvent('load'),
+    page.getByRole('button', { name: 'Actualizar' }).click(),
+  ]);
+  expect(await marked(page)).toBe(false);
+  await expect(page.getByRole('heading', { name: 'Entrá a tu cuenta' })).toBeVisible();
+  await expect(page.getByText('Hay una versión nueva')).toHaveCount(0);
+});
+
 test('retirar el service worker borra lo guardado sin recargar', async ({ page }) => {
   await openInstalled(page, '/login');
   await mark(page);

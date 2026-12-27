@@ -26,7 +26,7 @@ function appReturning(value: () => unknown) {
 }
 
 const INTERNAL = {
-  error: { code: 'INTERNAL_ERROR', message: 'Error interno del servidor.', details: [] },
+  error: { code: 'INTERNAL_ERROR', message: 'Algo falló de nuestro lado. Esperá un momento y probá de nuevo.', details: [] },
 };
 
 describe('endpoint', () => {

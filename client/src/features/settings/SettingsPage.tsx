@@ -1,12 +1,14 @@
 import { updateMeInputSchema, type PublicUser } from '@gestora/shared/auth';
-import { Check, Moon, Sun } from 'lucide-react';
+import { Check, LogOut, Moon, Sun } from 'lucide-react';
 import { useId, useState, type CSSProperties, type ReactNode } from 'react';
+import { errorMessage } from '../../core/api/errorMessage';
 import { Button } from '../../core/components/Button';
 import { Card } from '../../core/components/Card';
+import { ConfirmDialog } from '../../core/components/ConfirmDialog';
 import { Notice } from '../../core/components/Notice';
 import { TextField } from '../../core/components/TextField';
 import { ACCENT_COLORS, DEFAULT_ACCENT_SEED } from '../../core/design/accentColors';
-import { useUnsaved } from '../../core/navigation/unsaved';
+import { useConfirmLeave, useUnsaved } from '../../core/navigation/unsaved';
 import { useTitle } from '../../core/navigation/useTitle';
 import { useAuth } from '../auth/AuthProvider';
 import { useAuthForm } from '../auth/useAuthForm';
@@ -31,6 +33,7 @@ export function SettingsPage() {
       <div className="flex max-w-2xl flex-col gap-4">
         <Appearance user={state.user} />
         <Account user={state.user} />
+        <Sessions />
       </div>
     </>
   );
@@ -92,6 +95,59 @@ function Appearance({ user }: { user: PublicUser }) {
       <p className="text-xs text-muted">
         Se guarda solo, en tu cuenta. Los colores de tus cursos y de las notas no cambian.
       </p>
+    </Card>
+  );
+}
+
+const SLOW_DEVICES = 'Los otros dispositivos pueden tardar hasta 15 minutos en cerrarse.';
+
+function Sessions() {
+  const { logoutEverywhere } = useAuth();
+  const confirmLeave = useConfirmLeave();
+  const [asking, setAsking] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string>();
+
+  async function closeAll() {
+    setError(undefined);
+    setPending(true);
+    try {
+      await logoutEverywhere();
+    } catch (cause) {
+      setError(errorMessage(cause));
+      setPending(false);
+    }
+  }
+
+  return (
+    <Card className="flex flex-col items-start gap-4 p-4 sm:p-6">
+      <h3 className="text-xl font-bold">Sesiones</h3>
+      <p className="text-ink-2">
+        Cerrá tu sesión en este equipo y en todos los demás donde hayas entrado. {SLOW_DEVICES}
+      </p>
+      {error && (
+        <Notice tone="error">No se pudieron cerrar las sesiones: siguen abiertas. {error}</Notice>
+      )}
+      <Button
+        variant="secondary"
+        icon={LogOut}
+        loading={pending}
+        className="max-w-full whitespace-normal!"
+        onClick={() => setAsking(true)}
+      >
+        Cerrar sesión en todos los dispositivos
+      </Button>
+      <ConfirmDialog
+        open={asking}
+        title="¿Cerrar sesión en todos los dispositivos?"
+        description={`Vas a tener que entrar de nuevo. ${SLOW_DEVICES}`}
+        confirmLabel="Cerrar en todos"
+        onCancel={() => setAsking(false)}
+        onConfirm={() => {
+          setAsking(false);
+          confirmLeave(() => void closeAll());
+        }}
+      />
     </Card>
   );
 }

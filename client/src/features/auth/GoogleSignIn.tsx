@@ -34,6 +34,10 @@ declare global {
 
 let loading: Promise<void> | undefined;
 
+/** Si esta página tiene el script de Google: ahí no se muestran datos (`RequireAuth`). */
+export const hasGoogleScript = () =>
+  document.querySelector(`script[src="${SCRIPT_URL}"]`) !== null;
+
 /** El script de Google se baja solo en el ingreso y el registro, y una sola vez. */
 function loadGoogle(): Promise<void> {
   if (window.google) return Promise.resolve();

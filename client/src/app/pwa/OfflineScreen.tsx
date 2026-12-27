@@ -2,6 +2,9 @@ import { WifiOff } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '../../core/components/Button';
 
+/** Cuánto se espera la respuesta antes de decir que sigue sin conexión. */
+const RETRY_TIMEOUT_MS = 8000;
+
 /**
  * La app necesita internet. Sin conexión tapa todo, sin desmontar nada: lo escrito sigue ahí
  * cuando vuelve.
@@ -38,13 +41,17 @@ function OfflineDialog({ onBack }: { onBack: () => void }) {
   async function retry() {
     setFailed(false);
     setChecking(true);
+    const abort = new AbortController();
+    const timeout = setTimeout(() => abort.abort(), RETRY_TIMEOUT_MS);
     try {
       // Cualquier respuesta del server es conexión; el service worker nunca contesta la API.
-      await fetch('/api/v1/health', { cache: 'no-store' });
+      await fetch('/api/v1/health', { cache: 'no-store', signal: abort.signal });
       onBack();
     } catch {
       setFailed(true);
       setChecking(false);
+    } finally {
+      clearTimeout(timeout);
     }
   }
 
@@ -54,6 +61,10 @@ function OfflineDialog({ onBack }: { onBack: () => void }) {
       aria-labelledby={titleId}
       // Escape no la cierra: sin internet no hay nada atrás para usar.
       onCancel={(event) => event.preventDefault()}
+      // El navegador puede cerrarla igual (segundo "atrás" de Android): se vuelve a abrir.
+      onClose={() => {
+        if (!ref.current!.open) ref.current!.showModal();
+      }}
       onKeyDown={(event) => {
         if (event.key === 'Escape') event.preventDefault();
       }}

@@ -14,6 +14,7 @@ class FakeWorker extends EventTarget {
 
 class FakeRegistration extends EventTarget {
   installing: FakeWorker | null = null;
+  active: FakeWorker | null = null;
   waiting: FakeWorker | null = null;
   update = vi.fn(async () => {});
   /** El navegador encontró un `sw.js` distinto y terminó de instalarlo. */
@@ -141,6 +142,28 @@ describe('UpdatePrompt', () => {
     expect(notice()).not.toBeInTheDocument();
     expect(registration.waiting.postMessage).not.toHaveBeenCalled();
     expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('una página abierta desde la primera instalación se entera de la versión siguiente', async () => {
+    container.controller = null;
+    const user = await open();
+    let first!: FakeWorker;
+    act(() => void (first = registration.deploy()));
+    registration.active = first;
+    act(() => first.become('activated'));
+    expect(notice()).not.toBeInTheDocument();
+
+    let next!: FakeWorker;
+    act(() => void (next = registration.deploy()));
+    expect(notice()).toBeInTheDocument();
+    await user.click(button());
+    expect(next.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+    expect(reload).not.toHaveBeenCalled();
+    // Sin service worker al mando no llega `controllerchange`: alcanza con que se active.
+    act(() => next.become('activating'));
+    expect(reload).not.toHaveBeenCalled();
+    act(() => next.become('activated'));
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it('al volver a la app busca otra versión', async () => {

@@ -53,7 +53,11 @@ describe('errores en JSON', () => {
     const res = await request(boom).get('/api/v1/health');
     expect(res.status).toBe(500);
     expect(res.body).toEqual({
-      error: { code: 'INTERNAL_ERROR', message: 'Error interno del servidor.', details: [] },
+      error: {
+        code: 'INTERNAL_ERROR',
+        message: 'Algo falló de nuestro lado. Esperá un momento y probá de nuevo.',
+        details: [],
+      },
     });
   });
 });

@@ -103,6 +103,32 @@ describe('rate limiting en /auth/*', () => {
     expect((await refresh(app, hers)).status).toBe(401);
   });
 
+  it('con una cookie firmada, aunque ya revocada, logout corta en el pedido 201 de la cuenta', async () => {
+    const stolen = cookieOf(await register(app));
+    const hers = cookieOf(await login(app));
+    await exhaust(() => logout(stolen), 200);
+
+    const limited = await logout(stolen);
+    expect(limited.status).toBe(429);
+    expect(limited.body).toEqual(RATE_LIMITED);
+    expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
+    expect(limited.headers['set-cookie']).toBeUndefined();
+    // El tope es de la cuenta, con cualquiera de sus cookies, y al cortar no cierra nada.
+    expect((await logout(hers)).status).toBe(429);
+    expect((await refresh(app, hers)).status).toBe(200);
+
+    await getDb().execute(sql`update rate_limits set reset_at = now() - interval '1 second'`);
+    expect((await logout(hers)).status).toBe(204);
+  }, 60_000);
+
+  it('otra cuenta que agota su tope de logout no gasta el de ella, en la misma IP', async () => {
+    const hers = cookieOf(await register(app));
+    const his = cookieOf(await register(app, { ...ana, email: 'berta@example.test' }));
+    await exhaust(() => logout(his), 200);
+    expect((await logout(his)).status).toBe(429);
+    expect((await logout(hers)).status).toBe(204);
+  }, 60_000);
+
   it('agotar el tope de refresh sin sesión no impide renovar a quien trae la suya', async () => {
     const hers = cookieOf(await register(app));
     await exhaust(() => refresh(app), 200);
@@ -186,6 +212,29 @@ describe('contadores vencidos (guardan IPs)', () => {
       expect((await newWindow()).status).toBe(204);
       expect(await dead()).toBe(1);
     });
+  });
+
+  it('si la limpieza falla, el pedido sigue, cuenta igual y el log lleva solo el evento', async () => {
+    await expired(3);
+    const pool = getDb().$client;
+    const query = pool.query.bind(pool) as (...args: unknown[]) => unknown;
+    vi.spyOn(pool, 'query').mockImplementation(((...args: unknown[]) => {
+      const [first] = args;
+      const text = typeof first === 'string' ? first : (first as { text: string }).text;
+      return text.includes('delete from rate_limits')
+        ? Promise.reject(new Error('dato-privado 192.0.2.1'))
+        : query(...args);
+    }) as never);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    expect((await newWindow()).status).toBe(204);
+    expect(error.mock.calls).toEqual([['{"event":"rate_limit.purge_failed"}']]);
+    vi.restoreAllMocks();
+    expect(await dead()).toBe(3);
+    const { rows } = await getDb().execute(
+      sql`select hits from rate_limits where key like 'auth:logout:%'`,
+    );
+    expect(rows).toEqual([{ hits: 1 }]);
   });
 
   it('con pedidos a la vez no falla ninguno y cuenta igual', async () => {

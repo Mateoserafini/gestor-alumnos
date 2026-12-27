@@ -145,7 +145,7 @@ describe('sesión y rutas', () => {
   it('si el server no cierra la sesión, lo dice y sigue adentro', async () => {
     const { user, queryClient } = setup({
       '/auth/refresh': () => session(),
-      '/auth/logout': () => failure(500, 'INTERNAL_ERROR', 'Error interno del servidor.'),
+      '/auth/logout': () => failure(500, 'INTERNAL_ERROR', 'Algo falló de nuestro lado. Esperá un momento y probá de nuevo.'),
     });
     await user.click(await screen.findByRole('button', { name: /Ana Inventada/ }));
     queryClient.setQueryData(['courses'], ['dato']);

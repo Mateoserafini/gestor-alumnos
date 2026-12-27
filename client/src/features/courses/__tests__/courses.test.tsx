@@ -127,9 +127,9 @@ describe('panel de cursos', () => {
 
   it('ante un 500 muestra el error y permite reintentar', async () => {
     const { user, handlers, sent } = setup({
-      '/courses': () => failure(500, 'INTERNAL_ERROR', 'Error interno del servidor.'),
+      '/courses': () => failure(500, 'INTERNAL_ERROR', 'Algo falló de nuestro lado. Esperá un momento y probá de nuevo.'),
     });
-    expect(await screen.findByRole('alert')).toHaveTextContent('Error interno del servidor.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Algo falló de nuestro lado. Esperá un momento y probá de nuevo.');
     expect(sent('/courses', 'GET')).toHaveLength(3);
     handlers['/courses'] = () => list(course());
     await user.click(screen.getByRole('button', { name: 'Reintentar' }));

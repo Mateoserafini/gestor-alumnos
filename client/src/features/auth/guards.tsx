@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { AppShell } from '../../app/AppShell';
 import { Button } from '../../core/components/Button';
@@ -7,6 +8,7 @@ import { UnsavedProvider } from '../../core/navigation/unsaved';
 import { AuthLayout } from './AuthLayout';
 import { useAuth } from './AuthProvider';
 import { CheckEmailPage } from './CheckEmailPage';
+import { hasGoogleScript } from './GoogleSignIn';
 import { returnPath } from './returnPath';
 import { UserMenu } from './UserMenu';
 
@@ -32,6 +34,22 @@ function SessionUnavailable({ message }: { message: string }) {
   );
 }
 
+function PrivateLoading() {
+  return (
+    <AppShell>
+      <Loading />
+      <Skeleton className="mb-6 h-8 w-48" />
+      <Skeleton className="h-52" />
+    </AppShell>
+  );
+}
+
+/** Carga de cero la dirección en la que está: la sesión sigue por la cookie. */
+function FreshPage() {
+  useEffect(() => window.location.reload(), []);
+  return <PrivateLoading />;
+}
+
 /** Rutas privadas: el encabezado con el menú y la pantalla pedida. */
 export function RequireAuth() {
   const { state, preferencesError, dismissPreferencesError } = useAuth();
@@ -39,13 +57,7 @@ export function RequireAuth() {
 
   switch (state.status) {
     case 'loading':
-      return (
-        <AppShell>
-          <Loading />
-          <Skeleton className="mb-6 h-8 w-48" />
-          <Skeleton className="h-52" />
-        </AppShell>
-      );
+      return <PrivateLoading />;
     case 'unavailable':
       return <SessionUnavailable message={state.message} />;
     case 'anonymous':
@@ -60,6 +72,8 @@ export function RequireAuth() {
     case 'authenticated':
       // Sin verificar el email no hay datos que pedir: el server respondería 403.
       if (!state.user.emailVerified) return <CheckEmailPage email={state.user.email} />;
+      // El script de Google, que se baja para ingresar, no se queda donde hay datos de alumnos.
+      if (hasGoogleScript()) return <FreshPage />;
       return (
         <UnsavedProvider key={state.user.id}>
           <AppShell userMenu={<UserMenu user={state.user} />}>

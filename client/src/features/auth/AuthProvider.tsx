@@ -42,6 +42,8 @@ interface AuthContextValue {
   register: (input: RegisterInput) => Promise<void>;
   /** Si el server no la cierra, lanza el error y la sesión sigue abierta. */
   logout: () => Promise<void>;
+  /** Como `logout`, en todos los dispositivos. */
+  logoutEverywhere: () => Promise<void>;
   retry: () => void;
   /** Quien tiene cambios sin mandar lo declara: si la sesión vence, el ingreso lo dice. */
   watchUnsaved: (hasUnsaved: () => boolean) => () => void;
@@ -176,6 +178,10 @@ export function AuthProvider({
       register: (input) => client.signIn('/auth/register', input),
       logout: async () => {
         await client.signOut();
+        channel.current?.postMessage('logout');
+      },
+      logoutEverywhere: async () => {
+        await client.signOutEverywhere();
         channel.current?.postMessage('logout');
       },
       retry: restore,

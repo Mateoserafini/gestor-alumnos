@@ -60,7 +60,9 @@ const hasUnsaved = (saves: ReturnType<GradeStore['snapshot']>) =>
 
 /** Las pantallas con sesión, con las notas por guardar compartidas entre ellas. */
 export function GradeSaves() {
-  const { client, watchUnsaved } = useAuth();
+  const { client, watchUnsaved, state } = useAuth();
+  /** De quién son estas notas. */
+  const [owner] = useState(() => (state.status === 'authenticated' ? state.user.id : undefined));
   const queryClient = useQueryClient();
   const [store] = useState(() => createGradeStore(client, queryClient));
   const saves = useSyncExternalStore(store.subscribe, store.snapshot);
@@ -69,9 +71,9 @@ export function GradeSaves() {
   useEffect(
     () =>
       client.subscribe((event) => {
-        if (event.type === 'ended') store.close();
+        if (event.type === 'ended' || event.user.id !== owner) store.close();
       }),
-    [client, store],
+    [client, store, owner],
   );
 
   useUnsaved({

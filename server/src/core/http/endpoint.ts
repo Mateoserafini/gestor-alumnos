@@ -1,6 +1,6 @@
 import type { Request, RequestHandler, Response } from 'express';
 import { z, type ZodType } from 'zod';
-import { AppError } from '../errors/app-error';
+import { AppError, INTERNAL_ERROR_MESSAGE } from '../errors/app-error';
 import { parseInput, parseParams, type PathParams } from '../middleware/validate';
 
 /** Lo que entra y lo que sale de una ruta. Sin `params`, `query` o `body`, no se lee nada de ahí. */
@@ -77,7 +77,7 @@ export function endpoint<
           fields: result.error.issues.map((issue) => issue.path.join('.')),
         }),
       );
-      throw new AppError(500, 'INTERNAL_ERROR', 'Error interno del servidor.');
+      throw new AppError(500, 'INTERNAL_ERROR', INTERNAL_ERROR_MESSAGE);
     }
 
     const status = contract.status?.(result.data as z.output<R>) ?? 200;

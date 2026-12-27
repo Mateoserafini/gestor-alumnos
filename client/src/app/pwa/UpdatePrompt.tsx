@@ -16,14 +16,18 @@ export function UpdatePrompt() {
     let registration: ServiceWorkerRegistration | undefined;
     let mounted = true;
 
-    // Sin un service worker anterior al mando es la primera instalación, no una versión nueva.
     const offer = (worker: ServiceWorker) => {
-      if (mounted && container.controller) setWaiting(worker);
+      if (mounted) setWaiting(worker);
     };
+    // Sin un service worker anterior es la primera instalación, no una versión nueva. La página de
+    // esa primera vez no tiene ninguno al mando: por eso se mira también el que estaba activo.
+    const replaces = () => !!(container.controller || registration?.active);
     const watch = () => {
       const worker = registration?.installing;
-      worker?.addEventListener('statechange', () => {
-        if (worker.state === 'installed') offer(worker);
+      if (!worker) return;
+      const update = replaces();
+      worker.addEventListener('statechange', () => {
+        if (worker.state === 'installed' && update) offer(worker);
       });
     };
     // Una app instalada puede quedar abierta días: se busca otra versión al volver a ella.
@@ -35,7 +39,7 @@ export function UpdatePrompt() {
       .register('/sw.js')
       .then((found) => {
         registration = found;
-        if (found.waiting) offer(found.waiting);
+        if (found.waiting && replaces()) offer(found.waiting);
         watch();
         found.addEventListener('updatefound', watch);
       })
@@ -60,9 +64,15 @@ export function UpdatePrompt() {
     if (!safe) return;
     // Ya no está esperando: otra pestaña la activó.
     if (worker.state !== 'installed') return window.location.reload();
-    navigator.serviceWorker.addEventListener('controllerchange', () => window.location.reload(), {
-      once: true,
-    });
+    const reload = () => window.location.reload();
+    if (navigator.serviceWorker.controller) {
+      navigator.serviceWorker.addEventListener('controllerchange', reload, { once: true });
+    } else {
+      // Una página sin service worker al mando no recibe `controllerchange`.
+      worker.addEventListener('statechange', () => {
+        if (worker.state === 'activated') reload();
+      });
+    }
     worker.postMessage({ type: 'SKIP_WAITING' });
   }
 
