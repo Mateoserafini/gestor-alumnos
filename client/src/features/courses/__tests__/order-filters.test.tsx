@@ -303,3 +303,68 @@ describe('filtros', () => {
     expect(location()).toBe('/?colegio=Aromo');
   });
 });
+
+describe('volver al panel', () => {
+  it("'Tus cursos' vuelve con los filtros puestos", async () => {
+    const { user } = setup([A, B, C], '/?colegio=Aromo');
+    await user.click(await screen.findByRole('link', { name: 'Cursos archivados' }));
+    await user.click(await screen.findByRole('link', { name: 'Tus cursos' }));
+    await waitFor(() => expect(location()).toBe('/?colegio=Aromo'));
+    await loaded();
+    expect(shown()).toEqual(['1° A', '3° C']);
+  });
+
+  it('un orden que falla después de salir del panel se avisa, y el aviso se cierra', async () => {
+    const pending = deferred<Response>();
+    const { user } = setup([A, B, C], '/', { '/courses/order': () => pending.promise });
+    await loaded();
+    await move(user, '1° A', 'ArrowRight');
+    await user.click(screen.getByRole('link', { name: 'Cursos archivados' }));
+    await screen.findByRole('heading', { name: 'Cursos archivados' });
+    await act(async () => pending.resolve(failure(500, 'INTERNAL_ERROR', 'Algo falló.')));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No se guardó el orden, así que volvió como estaba. Algo falló.',
+    );
+    await user.click(screen.getByRole('button', { name: 'Cerrar aviso' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('foco y conexión', () => {
+  const main = () => screen.getByRole('main');
+
+  it('al cambiar de pantalla el foco pasa al contenido, pero no en la primera carga', async () => {
+    const { user } = setup();
+    await loaded();
+    expect(document.body).toHaveFocus();
+    await user.click(screen.getByRole('link', { name: 'Cursos archivados' }));
+    await screen.findByRole('heading', { name: 'Cursos archivados' });
+    await waitFor(() => expect(main()).toHaveFocus());
+  });
+
+  it('al restaurar, la carpeta se va y el foco no se pierde', async () => {
+    let archived = [{ ...D, archivedAt: '2027-03-01T00:00:00.000Z' }];
+    const { user } = setup([A, B, C], '/archived', {
+      '/courses?archived=true': () => list(...archived),
+      [`/courses/${D.id}/restore`]: () => {
+        archived = [];
+        return json(200, { data: { course: D } });
+      },
+    });
+    await user.click(await screen.findByRole('button', { name: 'Restaurar 4° D' }));
+    await screen.findByRole('heading', { name: 'No tenés cursos archivados' });
+    await waitFor(() => expect(main()).toHaveFocus());
+  });
+
+  it('si los cursos no cargaron, al volver la conexión se vuelven a pedir', async () => {
+    let online = false;
+    setup([A], '/', {
+      '/courses': () => (online ? list(A) : Promise.reject(new TypeError('sin red'))),
+    });
+    await screen.findByRole('alert');
+    act(() => void window.dispatchEvent(new Event('offline')));
+    online = true;
+    act(() => void window.dispatchEvent(new Event('online')));
+    expect(await loaded()).toBeInTheDocument();
+  });
+});

@@ -311,6 +311,8 @@ describe('carga de alumnos', () => {
     expect(field('Nombre')).toHaveAccessibleDescription('Ingresá el nombre.');
     expect(field('Apellido')).toHaveAttribute('aria-invalid', 'true');
     expect(writes(`${COURSE_PATH}/students`)).toEqual([]);
+    // El foco va al primer campo con error: así el lector de pantalla lo dice.
+    expect(field('Nombre')).toHaveFocus();
     await user.type(field('Nombre'), 'Carla');
     await user.click(back());
     expect(discardDialog()).toBeInTheDocument();
@@ -1127,6 +1129,17 @@ describe('estados del guardado', () => {
   });
 });
 
+describe('errores del nombre', () => {
+  it('al guardar un nombre incompleto, el foco va al campo con error', async () => {
+    const { user, writes } = setup({ path: studentPath(ANA) });
+    await findPanel();
+    await user.clear(within(panel()).getByLabelText('Apellido'));
+    await user.click(within(panel()).getByRole('button', { name: 'Guardar' }));
+    expect(within(panel()).getByLabelText('Apellido')).toHaveFocus();
+    expect(writes(`/students/${ANA}`)).toEqual([]);
+  });
+});
+
 describe('archivo', () => {
   it('archiva con confirmación y se puede restaurar', async () => {
     const { user, students } = setup({ path: studentPath(ANA) });
@@ -1140,6 +1153,7 @@ describe('archivo', () => {
     await waitFor(() =>
       expect(within(table()).queryByRole('button', { name: 'Acosta, Ana' })).toBeNull(),
     );
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus());
     expect(students[0]!.cells['1/exam']).toBe(8);
 
     await user.click(await screen.findByRole('button', { name: 'Alumnos archivados (1)' }));

@@ -6,6 +6,7 @@ import { LoginPage } from '../features/auth/LoginPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
 import { ResetPasswordPage } from '../features/auth/ResetPasswordPage';
 import { VerifyEmailPage } from '../features/auth/VerifyEmailPage';
+import { PanelMemory } from '../features/courses/PanelMemory';
 import { GradeSaves } from '../features/students/gradeSaves';
 import { NotFoundPage } from './NotFoundPage';
 
@@ -53,14 +54,16 @@ export function AppRoutes() {
       <Route element={<RequireAuth />}>
         {/* Las notas por guardar sobreviven al cambiar de pantalla. */}
         <Route element={<GradeSaves />}>
-          <Route path="/" element={screen('home', <HomePage />)} />
-          <Route path="/archived" element={screen('archived', <ArchivedPage />)} />
-          <Route path="/courses/:courseId" element={screen('course', <CoursePage />)}>
-            {/* La misma pantalla, con el panel del alumno abierto. */}
-            <Route path="students/:studentId" element={null} />
+          <Route element={<PanelMemory />}>
+            <Route path="/" element={screen('home', <HomePage />)} />
+            <Route path="/archived" element={screen('archived', <ArchivedPage />)} />
+            <Route path="/courses/:courseId" element={screen('course', <CoursePage />)}>
+              {/* La misma pantalla, con el panel del alumno abierto. */}
+              <Route path="students/:studentId" element={null} />
+            </Route>
+            <Route path="/settings" element={screen('settings', <SettingsPage />)} />
+            <Route path="*" element={<NotFoundPage />} />
           </Route>
-          <Route path="/settings" element={screen('settings', <SettingsPage />)} />
-          <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Route>
       {DesignPage && (

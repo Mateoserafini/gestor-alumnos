@@ -6,7 +6,8 @@ import { ApiRequestError } from './client';
  *
  * Reintentos: un 4xx no cambia solo (y contra un 429 no se insiste); sin red o con 5xx, dos veces
  * más. Las escrituras nunca se reintentan. `networkMode: 'always'`: sin conexión el pedido falla y
- * se avisa, en vez de quedar en pausa.
+ * se avisa, en vez de quedar en pausa. Cuando la conexión vuelve se relee (con `networkMode: 'always'`
+ * hay que pedirlo).
  *
  * Claves: todo lo de cursos cuelga de `['courses']`.
  *   ['courses', 'list', 'active' | 'archived']
@@ -50,6 +51,7 @@ export function createQueryClient() {
     defaultOptions: {
       queries: {
         networkMode: 'always',
+        refetchOnReconnect: true,
         retry: (failures, error) => failures < MAX_RETRIES && isTransient(error),
       },
       mutations: { networkMode: 'always', retry: false },

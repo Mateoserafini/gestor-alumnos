@@ -1,10 +1,11 @@
 import { createStudentInputSchema, type Student } from '@gestora/shared/students';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { Button } from '../../core/components/Button';
 import { Notice } from '../../core/components/Notice';
 import { SidePanel } from '../../core/components/SidePanel';
 import { TextField } from '../../core/components/TextField';
-import { fieldErrors, sameName, type NameErrors } from './names';
+import { fieldErrors, focusInvalid, sameName, type NameErrors } from './names';
 import { studentName } from './queries';
 import type { AddStudents } from './useAddStudents';
 
@@ -65,10 +66,13 @@ export function AddStudentPanel({
     setErrors((current) => ({ ...current, [name]: undefined }));
   };
 
-  function submit(event: FormEvent) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const parsed = createStudentInputSchema.safeParse(draft);
-    if (!parsed.success) return setErrors(fieldErrors(parsed.error.issues));
+    if (!parsed.success) {
+      flushSync(() => setErrors(fieldErrors(parsed.error.issues)));
+      return focusInvalid(event.currentTarget);
+    }
     // El formulario queda limpio enseguida: puede escribir el que sigue mientras se guarda.
     adding.add(parsed.data);
     first.current?.focus();

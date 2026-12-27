@@ -1,7 +1,8 @@
 import type { Course } from '@gestora/shared/courses';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ApiRequestError } from '../../core/api/client';
 import { errorMessage } from '../../core/api/errorMessage';
+import { usePanelMemory } from './PanelMemory';
 import { useReorderCourses } from './queries';
 import type { ShowNotice } from './useNotice';
 
@@ -23,23 +24,32 @@ export function useCourseOrder(
   const [pending, setPending] = useState<string[] | null>(null);
   /** Solo el último movimiento decide qué se ve y qué se avisa. */
   const latest = useRef(0);
+  const { reportLost } = usePanelMemory();
+  /** Si ya salió del panel, el aviso de esta pantalla no lo ve nadie. */
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const ordered = courses && pending ? inOrder(courses, pending) : courses;
 
   async function save(courseIds: string[]) {
     const turn = ++latest.current;
     dismiss();
+    reportLost();
     setPending(courseIds);
     try {
       await mutateAsync(courseIds);
     } catch (error) {
       if (turn !== latest.current) return;
       const stale = error instanceof ApiRequestError && error.code === 'INVALID_COURSE_ORDER';
-      notify(
-        stale
-          ? 'Tus cursos cambiaron, así que no se guardó el orden. Ya están actualizados: probá de nuevo.'
-          : `No se guardó el orden, así que volvió como estaba. ${errorMessage(error)}`,
-        'error',
-      );
+      const message = stale
+        ? 'Tus cursos cambiaron, así que no se guardó el orden. Ya están actualizados: probá de nuevo.'
+        : `No se guardó el orden, así que volvió como estaba. ${errorMessage(error)}`;
+      if (mounted.current) notify(message, 'error');
+      else reportLost(message);
     } finally {
       if (turn === latest.current) setPending(null);
     }

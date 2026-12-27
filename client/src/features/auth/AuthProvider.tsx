@@ -159,6 +159,13 @@ export function AuthProvider({
 
   useEffect(restore, [restore]);
 
+  // Si abrió sin conexión quedó la pantalla de reintento: cuando vuelve, se prueba sola.
+  useEffect(() => {
+    if (session.status !== 'unavailable') return;
+    window.addEventListener('online', restore);
+    return () => window.removeEventListener('online', restore);
+  }, [session.status, restore]);
+
   useLayoutEffect(() => applyUserTheme(user), [user]);
 
   const value = useMemo<AuthContextValue>(

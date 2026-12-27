@@ -18,6 +18,7 @@ import { LoadError } from './states';
 import { useArchive } from './useArchive';
 import { useCourseForm } from './useCourseForm';
 import { useNotice } from './useNotice';
+import { useRescueFocus } from '../../core/navigation/useRescueFocus';
 import { useTitle } from '../../core/navigation/useTitle';
 
 export function CoursePage() {
@@ -45,6 +46,8 @@ function CourseScreen({ courseId }: { courseId: string }) {
     onRestoreCourse: (value) => void archive.restore(value),
     courseBusy: archive.pending,
   });
+  // Al archivar o restaurar cambian los botones de arriba.
+  useRescueFocus(course && String(course.archivedAt !== null));
 
   if (error instanceof ApiRequestError && error.status === 404) {
     return (

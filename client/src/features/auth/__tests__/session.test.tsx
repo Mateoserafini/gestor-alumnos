@@ -97,6 +97,15 @@ describe('sesión y rutas', () => {
     await screen.findByRole('heading', { name: 'Tus cursos' });
   });
 
+  it('si abrió sin conexión, al volver reintenta sola', async () => {
+    const { handlers } = setup({ '/auth/refresh': () => Promise.reject(new TypeError('x')) }, '/?x=1');
+    await screen.findByRole('heading', { name: 'No pudimos abrir tu sesión' });
+    handlers['/auth/refresh'] = () => session();
+    act(() => void window.dispatchEvent(new Event('online')));
+    await screen.findByRole('heading', { name: 'Tus cursos' });
+    expect(location()).toBe('/?x=1');
+  });
+
   it('aplica el tema y el color guardados de la usuaria', async () => {
     setup({ '/auth/refresh': () => session({ theme: 'dark' as never, accentColor: '#3366CC' }) });
     await screen.findByRole('heading', { name: 'Tus cursos' });

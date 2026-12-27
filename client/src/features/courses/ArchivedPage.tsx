@@ -9,6 +9,7 @@ import { useCourses } from './queries';
 import { COURSE_GRID, CoursesLoading, LoadError } from './states';
 import { useArchive } from './useArchive';
 import { useNotice } from './useNotice';
+import { useRescueFocus } from '../../core/navigation/useRescueFocus';
 import { useTitle } from '../../core/navigation/useTitle';
 
 export function ArchivedPage() {
@@ -16,6 +17,8 @@ export function ArchivedPage() {
   const { data: courses, error, refetch } = useCourses({ archived: true });
   const { notify, notice } = useNotice();
   const archive = useArchive(notify);
+  // Al restaurar, la carpeta que tenía el foco se va.
+  useRescueFocus(courses?.length);
 
   return (
     <>

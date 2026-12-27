@@ -1,6 +1,6 @@
 # Diseño — Gestora de Alumnos
 
-> **Estado: Confirmado** por Mateo (2026-12-25): "Está todo aprobado el diseño". Las reglas que sumó la revisión con `impeccable` van marcadas *(revisión)*. Se mira en `/_diseno` (solo en desarrollo, datos inventados).
+> **Estado: Confirmado** por Mateo (2026-12-25): "Está todo aprobado el diseño". Las reglas que sumó la revisión con `impeccable` van marcadas *(revisión)*; las de *(fase 6)* son posteriores a esa aprobación. Se mira en `/_diseno` (solo en desarrollo, datos inventados).
 
 ## Dirección
 
@@ -19,7 +19,7 @@ Los valores viven en `client/src/index.css` (variables CSS); ningún componente 
 | Estados | `pass`, `fail`, `absent` | Aprobado, no aprobado y error, ausente |
 
 - **Claro y oscuro:** `data-theme` en `<html>`; se sigue lo guardado en `localStorage` (`gestora.theme`), claro por defecto.
-- **Color principal:** se cambiará pisando `--accent-seed`. La luminosidad está fijada en los tokens, así que el texto del botón sigue siendo legible con cualquier color.
+- Color principal: se elige en Preferencias entre Coral (el de la app), Frambuesa, Ciruela, Violeta, Azul y Petróleo (core/design/accentColors.ts). Solo pisa --accent-seed; la luminosidad la fijan los tokens y cada color tiene el contraste AA probado en claro y oscuro. No hay color libre. Las carpetas y las notas no cambian. *(fase 6)*
 - **Carpetas** (`core/design/courseColors.ts`): Coral, Naranja, Mostaza, Lima, Verde, Menta, Celeste, Azul, Lavanda, Ciruela, Rosa y Arena. Cada uno tiene fondo y texto para claro y oscuro, con contraste AA probado. Se guarda el `#RRGGBB` del fondo claro.
 - **Íconos** (`core/design/courseIcons.ts`): 24 de `lucide-react` (materias y genéricos). Se guarda el `id`.
 
@@ -52,6 +52,8 @@ Sin mayúsculas sostenidas ni letra espaciada.
 - **Botón:** un solo principal por pantalla; `secondary` para lo demás y `quiet` para lo menor. `loading` lo bloquea sin cambiar el texto.
 - **Campos:** rótulo siempre visible (`hideLabel` solo en grillas con encabezado), ayuda y error debajo, con ícono.
 - **Carpeta (`CourseCard`):** toda es un enlace. Año y división es lo más grande. Los nombres se leen enteros: la carpeta crece *(revisión)*.
+- Agarradera: arriba a la derecha de la carpeta, con los colores de la carpeta y 44px. Solo aparece si hay al menos dos carpetas a la vista. *(fase 6)*
+- Filtros: selectores Colegio y Ciclo lectivo en la cabecera del panel; con filtro puesto, una línea dice cuántos se ven y ofrece 'Quitar filtros'. *(fase 6)*
 - **Panel (`SidePanel`):** no es modal; Esc cierra y el foco vuelve a quien lo abrió. Se usa dentro de `WithSidePanel`, con `key` por registro.
 - **Confirmación (`ConfirmDialog`):** `<dialog>` nativo; empieza en Cancelar.
 - **Notas (`GradeBadge`):** se distinguen sin color: aprobado con tilde y fondo; no aprobado con cruz y borde lleno; ausente "Aus." con borde punteado; sin nota, una rayita.

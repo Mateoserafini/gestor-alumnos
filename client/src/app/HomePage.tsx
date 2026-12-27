@@ -14,6 +14,7 @@ import { useCourseFilters } from '../features/courses/useCourseFilters';
 import { useCourseForm } from '../features/courses/useCourseForm';
 import { useCourseOrder } from '../features/courses/useCourseOrder';
 import { useNotice } from '../features/courses/useNotice';
+import { useRescueFocus } from '../core/navigation/useRescueFocus';
 import { useTitle } from '../core/navigation/useTitle';
 
 /** El panel: las carpetas de sus cursos. */
@@ -30,6 +31,8 @@ export function HomePage() {
     notify(`${message} Quitamos los filtros para que lo veas.`);
   }, dismiss);
   const archive = useArchive(notify);
+  // Al archivar, la carpeta que tenía el foco se va.
+  useRescueFocus(data?.length);
 
   const create = (
     <Button icon={Plus} onClick={() => form.open()}>

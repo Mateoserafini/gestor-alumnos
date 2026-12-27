@@ -243,9 +243,9 @@ test('no guarda nada de la API, y sin internet lo dice sin mostrar datos', async
   await offline.getByRole('button', { name: 'Reintentar' }).click();
   await expect(offline.getByText('Todavía no hay conexión.')).toBeVisible();
 
+  // Al volver la conexión reintenta sola.
   await context.setOffline(false);
   await expect(offline).toHaveCount(0);
-  await page.getByRole('button', { name: 'Reintentar' }).click();
   await expect(page.getByRole('button', { name: 'Acosta, Ana', exact: true })).toBeVisible();
 
   // Una dirección de la API abierta a mano es la API, no la app guardada.

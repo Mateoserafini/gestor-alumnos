@@ -9,6 +9,7 @@ import { ConfirmDialog } from '../../core/components/ConfirmDialog';
 import { EmptyState } from '../../core/components/EmptyState';
 import { Skeleton } from '../../core/components/Skeleton';
 import { useConfirmLeave } from '../../core/navigation/unsaved';
+import { rescueFocus, useRescueFocus } from '../../core/navigation/useRescueFocus';
 import { courseName } from '../courses/courseName';
 import { LoadError } from '../courses/states';
 import type { ShowNotice } from '../courses/useNotice';
@@ -110,10 +111,16 @@ export function useCourseStudents({
   const last = useRef(studentId);
   useEffect(() => {
     if (!studentId && !addOpen && last.current) {
-      document.querySelector<HTMLElement>(`[data-student="${CSS.escape(last.current)}"]`)?.focus();
+      const row = document.querySelector<HTMLElement>(
+        `[data-student="${CSS.escape(last.current)}"]`,
+      );
+      // Archivado, ya no tiene fila.
+      if (row) row.focus();
+      else rescueFocus();
     }
     last.current = studentId;
   }, [studentId, addOpen]);
+  useRescueFocus(students?.length);
 
   const courseArchived = !!course && course.archivedAt !== null;
   const add = (

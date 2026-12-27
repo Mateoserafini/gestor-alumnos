@@ -1,10 +1,15 @@
 import { Folder } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
+import { useRescueFocus } from '../core/navigation/useRescueFocus';
 
 const WIDTH = 'mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-10';
 
 export function AppShell({ userMenu, children }: { userMenu?: ReactNode; children: ReactNode }) {
+  const { pathname } = useLocation();
+  // Abrir el panel de un alumno no es cambiar de pantalla.
+  useRescueFocus(pathname.replace(/\/students\/[^/]+$/, ''));
+
   return (
     <div className="min-h-dvh">
       <header data-behind-panel className="border-b border-rule bg-sheet">
@@ -18,7 +23,9 @@ export function AppShell({ userMenu, children }: { userMenu?: ReactNode; childre
           {userMenu}
         </div>
       </header>
-      <main className={`${WIDTH} py-6 lg:py-8`}>{children}</main>
+      <main tabIndex={-1} className={`${WIDTH} py-6 outline-none lg:py-8`}>
+        {children}
+      </main>
     </div>
   );
 }

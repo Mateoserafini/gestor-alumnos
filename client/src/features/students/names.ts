@@ -15,6 +15,10 @@ export function fieldErrors(issues: unknown[]): NameErrors {
   return errors;
 }
 
+/** Lleva el foco al primer campo con error, ya pintado: así el lector de pantalla lo dice. */
+export const focusInvalid = (form: HTMLFormElement) =>
+  form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+
 // Sin distinguir mayúsculas, tildes ni espacios de más.
 const collator = new Intl.Collator('es', { sensitivity: 'base' });
 const clean = (text: string) => text.trim().replace(/\s+/g, ' ');

@@ -14,7 +14,7 @@ import { LoadError } from '../courses/states';
 import { GradeGrid } from './GradeGrid';
 import { unsavedText, useSaves } from './gradeSaves';
 import { studentName, useRenameStudent } from './queries';
-import { fieldErrors, type NameErrors } from './names';
+import { fieldErrors, focusInvalid, type NameErrors } from './names';
 
 /** El nombre se guarda con "Guardar": a medio escribir no se manda nada. */
 function NameForm({ student, onSaved }: { student: Student; onSaved: () => void }) {
@@ -39,11 +39,14 @@ function NameForm({ student, onSaved }: { student: Student; onSaved: () => void 
     setFormError(undefined);
   };
 
-  async function submit(event: FormEvent) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!dirty || busy.current) return;
     const parsed = createStudentInputSchema.safeParse(values);
-    if (!parsed.success) return setErrors(fieldErrors(parsed.error.issues));
+    if (!parsed.success) {
+      flushSync(() => setErrors(fieldErrors(parsed.error.issues)));
+      return focusInvalid(event.currentTarget);
+    }
     busy.current = true;
     setFormError(undefined);
     try {
