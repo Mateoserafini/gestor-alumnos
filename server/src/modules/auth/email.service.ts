@@ -104,7 +104,8 @@ export async function sendPasswordReset(
 ): Promise<void> {
   const send = async () => {
     const user = await repo.findUserByEmail(getDb(), email);
-    if (user) await sendLink(RESET, user, options).catch(logSendFailure);
+    // A una demo nunca se le manda nada: su dirección no existe.
+    if (user && !user.demoExpiresAt) await sendLink(RESET, user, options).catch(logSendFailure);
   };
   await Promise.all([send(), sleep(durationMs)]);
 }

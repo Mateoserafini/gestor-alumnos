@@ -3,6 +3,7 @@ import {
   accountMailRateLimit,
   accountRateLimit,
   authRateLimit,
+  demoRateLimit,
   emailMailRateLimit,
   linkPasswordRateLimit,
   loginEmailRateLimit,
@@ -25,6 +26,7 @@ export function createAuthRouter(options: controller.AuthOptions): Router {
     emailMailRateLimit('register'),
     controller.register(options),
   );
+  router.post('/demo', demoRateLimit(), controller.demo(options));
   router.post('/google', authRateLimit('google', RATE_LIMIT_MAX), controller.google(options));
   router.post(
     '/verify-email',

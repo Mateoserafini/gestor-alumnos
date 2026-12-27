@@ -11,6 +11,8 @@ export const USER_NAME_MAX_LENGTH = 120;
 export const PASSWORD_MIN_LENGTH = 8;
 /** bcrypt ignora lo que pasa de 72 bytes. */
 export const PASSWORD_MAX_BYTES = 72;
+/** Lo que vive una cuenta demo. */
+export const DEMO_HOURS = 24;
 
 const INVALID_BODY = 'Datos inválidos.';
 const NAME_REQUIRED = 'Ingresá tu nombre.';
@@ -101,6 +103,8 @@ export const publicUserSchema = z.object({
   theme: z.enum(THEMES),
   /** Nulo: el color principal de la app. */
   accentColor: z.string().nullable(),
+  /** Solo en una cuenta demo: cuándo se borra. */
+  demoExpiresAt: z.iso.datetime().optional(),
 });
 
 /** `GET` y `PATCH /me`. */
@@ -108,7 +112,7 @@ export const userResponseSchema = z.object({
   data: z.object({ user: publicUserSchema }),
 });
 
-/** `register`, `login` y `refresh`. El refresh token viaja solo en la cookie. */
+/** `register`, `login`, `demo` y `refresh`. El refresh token viaja solo en la cookie. */
 export const authResponseSchema = z.object({
   data: z.object({ user: publicUserSchema, accessToken: z.string() }),
 });

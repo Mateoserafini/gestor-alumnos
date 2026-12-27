@@ -32,6 +32,7 @@ import {
   registerUser,
   type Session,
 } from './auth.service';
+import { createDemoAccount } from './demo.service';
 import {
   resendVerification,
   resetPassword,
@@ -92,6 +93,11 @@ export const register = (options: AuthOptions) =>
       await sendVerification(session.user, mail);
       return startSession(res, session);
     },
+  );
+
+export const demo = ({ now }: AuthOptions) =>
+  endpoint({ response: authResponseSchema, status: () => 201 }, async ({ res }) =>
+    startSession(res, await createDemoAccount(now())),
   );
 
 /** Firma, emisor, audiencia y vencimiento por Google; el `nonce`, por la cookie. */

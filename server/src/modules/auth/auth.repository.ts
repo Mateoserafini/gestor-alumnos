@@ -1,4 +1,4 @@
-import { and, eq, getTableColumns, gt, lte } from 'drizzle-orm';
+import { and, eq, getTableColumns, gt, isNotNull, lte, sql } from 'drizzle-orm';
 import type { Executor } from '../../config/db';
 import {
   emailVerificationTokens,
@@ -56,7 +56,12 @@ export async function lockUserWithPassword(db: Executor, id: string) {
 export async function insertUser(
   db: Executor,
   values: Pick<typeof users.$inferInsert, 'name' | 'email'> &
-    Partial<Pick<typeof users.$inferInsert, 'passwordHash' | 'googleId' | 'emailVerified'>>,
+    Partial<
+      Pick<
+        typeof users.$inferInsert,
+        'passwordHash' | 'googleId' | 'emailVerified' | 'demoExpiresAt'
+      >
+    >,
 ): Promise<UserRow> {
   const [row] = await db.insert(users).values(values).returning(accountColumns);
   return row!;
@@ -78,6 +83,24 @@ export async function updateUser(
     .where(eq(users.id, id))
     .returning(accountColumns);
   return row;
+}
+
+/** Demos que todavía no vencieron. */
+export const countLiveDemos = (db: Executor, now: Date): Promise<number> =>
+  db.$count(users, gt(users.demoExpiresAt, now));
+
+/**
+ * Borra un lote de demos vencidas; sus datos se van en cascada. La condición exige que sea una demo
+ * y que haya vencido: una cuenta real no la cumple nunca. `skip locked`: no espera a nadie.
+ */
+export async function deleteExpiredDemos(db: Executor, now: Date, limit: number): Promise<void> {
+  const expired = and(isNotNull(users.demoExpiresAt), lte(users.demoExpiresAt, now));
+  await db.execute(sql`
+    delete from ${users} where ${users.id} = any(array(
+      select ${users.id} from ${users} where ${expired}
+      order by ${users.demoExpiresAt} limit ${limit} for update skip locked
+    )) and ${expired}
+  `);
 }
 
 export async function insertRefreshToken(

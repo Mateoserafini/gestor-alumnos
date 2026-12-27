@@ -25,6 +25,7 @@ export function SettingsPage() {
   useTitle('Preferencias');
   const { state } = useAuth();
   if (state.status !== 'authenticated') return null;
+  const demo = state.user.demoExpiresAt !== undefined;
 
   return (
     <>
@@ -33,7 +34,8 @@ export function SettingsPage() {
       <div className="flex max-w-2xl flex-col gap-4">
         <Appearance user={state.user} />
         <Account user={state.user} />
-        <Sessions />
+        {/* Una demo vive en un solo navegador: cerrar en todos es perderla. */}
+        {!demo && <Sessions />}
       </div>
     </>
   );
@@ -212,10 +214,13 @@ function Account({ user }: { user: PublicUser }) {
             }}
           />
         </div>
-        <div className="min-w-0">
-          <p className="text-sm font-semibold">Email</p>
-          <p className="break-all text-ink-2">{user.email}</p>
-        </div>
+        {/* El de una demo es inventado y no recibe nada. */}
+        {!user.demoExpiresAt && (
+          <div className="min-w-0">
+            <p className="text-sm font-semibold">Email</p>
+            <p className="break-all text-ink-2">{user.email}</p>
+          </div>
+        )}
         {formError && <Notice tone="error">{formError}</Notice>}
         {done && (
           <Notice tone="success" onDismiss={() => setDone(false)}>

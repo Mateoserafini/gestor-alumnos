@@ -29,6 +29,12 @@ describe('esquemas de respuesta', () => {
     },
   );
 
+  it('el vencimiento viaja solo en las cuentas demo', () => {
+    const demo = { ...user, demoExpiresAt: '2027-03-02T17:30:00.000Z' };
+    expect(publicUserSchema.parse(demo)).toEqual(demo);
+    expect(publicUserSchema.safeParse({ ...user, demoExpiresAt: 'mañana' }).success).toBe(false);
+  });
+
   it('rechazan una sesión sin access token', () => {
     expect(authResponseSchema.safeParse({ data: { user } }).success).toBe(false);
   });

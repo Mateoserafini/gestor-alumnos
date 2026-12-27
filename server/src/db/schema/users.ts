@@ -26,12 +26,22 @@ export const users = pgTable(
     theme: varchar('theme', { length: 16 }).notNull().default('light'),
     /** Nulo: el color principal de la app. */
     accentColor: char('accent_color', { length: 7 }),
+    /** Con valor, es una cuenta demo y se borra pasado ese momento. */
+    demoExpiresAt: timestamp('demo_expires_at', { withTimezone: true }),
     ...timestamps(),
   },
   (t) => [
     check('users_email_lowercase_check', sql`${t.email} = lower(${t.email})`),
     oneOfCheck('users_theme_check', t.theme, THEMES),
     hexColorCheck('users_accent_color_check', t.accentColor),
+    // Una demo no tiene credenciales: nada la convierte en una cuenta real.
+    check(
+      'users_demo_no_credentials_check',
+      sql`${t.demoExpiresAt} IS NULL OR (${t.passwordHash} IS NULL AND ${t.googleId} IS NULL)`,
+    ),
+    index('users_demo_expires_at_idx')
+      .on(t.demoExpiresAt)
+      .where(sql`${t.demoExpiresAt} IS NOT NULL`),
   ],
 );
 

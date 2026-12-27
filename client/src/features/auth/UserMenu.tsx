@@ -78,7 +78,7 @@ export function UserMenu({ user }: { user: PublicUser }) {
         >
           <div className="min-w-0 break-words">
             <p className="font-bold">{user.name}</p>
-            <p className="text-sm text-muted">{user.email}</p>
+            {!user.demoExpiresAt && <p className="text-sm text-muted">{user.email}</p>}
           </div>
           <div className="flex flex-col gap-1 border-y border-rule py-2">
             <Button

@@ -1,4 +1,4 @@
-import { loginInputSchema, verifyEmailInputSchema } from '@gestora/shared/auth';
+import { DEMO_HOURS, loginInputSchema, verifyEmailInputSchema } from '@gestora/shared/auth';
 import { sql } from 'drizzle-orm';
 import type { Request, RequestHandler } from 'express';
 import {
@@ -12,6 +12,7 @@ import { getDb } from '../../config/db';
 import { emailVerificationTokens } from '../../db/schema/index';
 import { readRefreshCookie } from '../../modules/auth/auth.cookies';
 import { findMailTokenAccount, findUserById } from '../../modules/auth/auth.repository';
+import { purgeExpiredDemos } from '../../modules/auth/demo.purge';
 import { hashToken, loginAttemptKey, verifyRefreshToken } from '../../modules/auth/tokens';
 import { AppError } from '../errors/app-error';
 import { getUserId } from './require-auth';
@@ -64,7 +65,11 @@ class PostgresStore implements Store {
     `);
     const row = result.rows[0]!;
     const totalHits = Number(row.hits);
-    if (totalHits === 1) await purgeExpired();
+    // Sin cron: abrir una ventana (una renovación de sesión, los pedidos de una cuenta) limpia.
+    if (totalHits === 1) {
+      await purgeExpired();
+      await purgeExpiredDemos(new Date());
+    }
     return { totalHits, resetTime: new Date(row.reset_at) };
   }
 
@@ -88,10 +93,14 @@ const ACCOUNT_LIMIT_MAX = 1500;
 /** Fallos de login por email: el tope por IP no alcanza contra quien tiene muchas IPs. */
 const LOGIN_FAILURES_MAX = 30;
 
+const tooMany = () =>
+  new AppError(429, 'RATE_LIMITED', 'Demasiados intentos. Probá de nuevo en unos minutos.');
+
 function limiter(
   prefix: string,
   max: number,
   options: Partial<Options> = {},
+  error: () => AppError = tooMany,
 ): RateLimitRequestHandler {
   return rateLimit({
     windowMs: WINDOW_MS,
@@ -103,15 +112,43 @@ function limiter(
     // Sin proxy la cabecera se ignora a propósito (`trust proxy`): el aviso de la librería sobra.
     validate: { xForwardedForHeader: false },
     handler: (_req, _res, next) => {
-      next(
-        new AppError(429, 'RATE_LIMITED', 'Demasiados intentos. Probá de nuevo en unos minutos.'),
-      );
+      next(error());
     },
   });
 }
 
 /** Tope por IP en ventanas de 15 minutos; cada `name` lleva su propio contador. */
 export const authRateLimit = (name: string, max: number) => limiter(`auth:${name}`, max);
+
+/** Con 24 horas de vida, una sola IP (96 por día) no llega a ocupar el tope de demos vivas. */
+const DEMOS_PER_HOUR = 4;
+
+export const demoRateLimit = () =>
+  limiter('auth:demo', DEMOS_PER_HOUR, { windowMs: 60 * 60 * 1000 });
+
+/**
+ * Cambios en toda la vida de una demo: se crea sin probar nada, así que no puede llenar la base.
+ * Alcanza para cargar dos cursos enteros de notas.
+ */
+const DEMO_WRITES_MAX = 600;
+
+/** Va después de `requireVerified`, que marca la demo. Las lecturas y las cuentas reales no cuentan. */
+export const demoWriteLimit = () =>
+  limiter(
+    'demo:writes',
+    DEMO_WRITES_MAX,
+    {
+      windowMs: DEMO_HOURS * 60 * 60 * 1000,
+      skip: (req, res) => req.method === 'GET' || !res.locals.demo,
+      keyGenerator: (req) => getUserId(req),
+    },
+    () =>
+      new AppError(
+        403,
+        'DEMO_LIMIT',
+        'La demo llegó a su máximo de cambios. Creá tu cuenta para seguir.',
+      ),
+  );
 
 /**
  * La cuenta de una cookie de sesión firmada por el server y sin vencer, sin tocar la base. Refresh y

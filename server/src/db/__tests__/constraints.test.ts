@@ -82,6 +82,20 @@ describe('users, refresh_tokens y rate_limits', () => {
     );
   });
 
+  it('una demo no puede tener contraseña ni Google; una cuenta normal, sí', async () => {
+    const demo = { email: 'demo@demo.invalid', demo_expires_at: new Date() };
+    for (const credential of [{ password_hash: 'hash' }, { google_id: 'g-1' }]) {
+      await expectRejected('users', user({ ...demo, ...credential }), 'users_demo_no_credentials_check');
+    }
+    const id = await insert('users', user(demo));
+    for (const column of ['password_hash', 'google_id']) {
+      await expect(
+        pool.query(`update users set ${column} = 'x' where id = $1`, [id]),
+      ).rejects.toMatchObject({ constraint: 'users_demo_no_credentials_check' });
+    }
+    await insert('users', user({ password_hash: 'hash', google_id: 'g-2' }));
+  });
+
   it('rechaza un token_hash repetido y una clave de rate limit repetida', async () => {
     const userId = await insert('users', user());
     const token = { user_id: userId, token_hash: 'hash-1', expires_at: new Date() };

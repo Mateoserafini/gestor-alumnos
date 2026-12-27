@@ -6,6 +6,7 @@ import { PasswordField } from '../../core/components/PasswordField';
 import { TextField } from '../../core/components/TextField';
 import { AuthLayout } from './AuthLayout';
 import { useAuth } from './AuthProvider';
+import { DemoButton } from './DemoButton';
 import { GoogleSignIn } from './GoogleSignIn';
 import { useAuthConfig } from './useAuthConfig';
 import { useAuthForm } from './useAuthForm';
@@ -51,6 +52,7 @@ export function RegisterPage() {
         <Notice>Crear una cuenta con email todavía no está disponible.</Notice>
       )}
       <GoogleSignIn />
+      <DemoButton />
       <p className="mt-3 text-sm">
         ¿Ya tenés cuenta?{' '}
         <Link

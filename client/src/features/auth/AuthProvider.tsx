@@ -19,6 +19,12 @@ import { useProfile, type Preferences } from './useProfile';
 
 export const SESSION_CHANNEL = 'gestora.session';
 
+/** Marca que la sesión de este navegador era una demo: nada de la cuenta, solo eso. */
+const DEMO_KEY = 'gestora.demo';
+
+/** Sin sesión y con la marca, la demo terminó: salir o entrar con otra cuenta la borran. */
+export const demoWasOpen = () => localStorage.getItem(DEMO_KEY) !== null;
+
 export type AuthState =
   | { status: 'loading' }
   /** No se pudo saber si hay sesión (429, 5xx o sin red): se ofrece reintentar. */
@@ -40,6 +46,8 @@ interface AuthContextValue {
   client: ApiClient;
   login: (input: LoginInput) => Promise<void>;
   register: (input: RegisterInput) => Promise<void>;
+  /** Crea una cuenta demo y entra, sin formulario. */
+  startDemo: () => Promise<void>;
   /** Si el server no la cierra, lanza el error y la sesión sigue abierta. */
   logout: () => Promise<void>;
   /** Como `logout`, en todos los dispositivos. */
@@ -119,6 +127,12 @@ export function AuthProvider({
                 : undefined;
         // Se mira ya, antes de que las pantallas se desmonten.
         const ended = by && { by, unsaved: [...unsavedChecks].some((check) => check()) };
+        // Queda guardado: al volver a abrir la app, el ingreso puede decir que la demo terminó.
+        if (event.type === 'session' && event.user.demoExpiresAt) {
+          localStorage.setItem(DEMO_KEY, '1');
+        } else if (event.type === 'session' || event.reason === 'logout') {
+          localStorage.removeItem(DEMO_KEY);
+        }
         // Los datos cacheados son de una sola cuenta.
         if (nextId === null || (userId.current && userId.current !== nextId)) {
           queryClient.clear();
@@ -176,6 +190,7 @@ export function AuthProvider({
       client,
       login: (input) => client.signIn('/auth/login', input),
       register: (input) => client.signIn('/auth/register', input),
+      startDemo: () => client.signIn('/auth/demo'),
       logout: async () => {
         await client.signOut();
         channel.current?.postMessage('logout');

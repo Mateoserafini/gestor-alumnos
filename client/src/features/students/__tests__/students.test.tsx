@@ -1382,6 +1382,38 @@ describe('observaciones', () => {
     expect(box()).toHaveValue('Borrador');
   });
 
+  it('escrito de vuelta como estaba deja de ser un borrador: no tapa lo que llegue después', async () => {
+    const { calls, writes, students } = await open();
+    type('Borrador');
+    type(NOTE);
+    expect(save()).toBeNull();
+    expect(unload()).toBe(false);
+    students[0]!.observations = 'Escrito en el teléfono';
+    const reads = calls(`/students/${ANA}`).length;
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(calls(`/students/${ANA}`).length).toBeGreaterThan(reads));
+    await waitFor(() => expect(box()).toHaveValue('Escrito en el teléfono'));
+    expect(save()).toBeNull();
+    expect(writes(`/students/${ANA}`)).toEqual([]);
+  });
+
+  it('volver a lo anterior mientras se guarda sigue siendo un cambio', async () => {
+    const { user, control, students } = await open();
+    const slow = deferred<Response>();
+    control.intercept = (route, init) =>
+      route === `/students/${ANA}` && init.method === 'PATCH' ? slow.promise : undefined;
+    type('Versión nueva');
+    await user.click(save()!);
+    type(NOTE);
+    control.intercept = () => undefined;
+    students[0]!.observations = 'Versión nueva';
+    await act(async () => slow.resolve(one(students[0]!)));
+    expect(await screen.findByText('Cambios guardados.')).toBeInTheDocument();
+    expect(box()).toHaveValue(NOTE);
+    expect(save()).toBeInTheDocument();
+    expect(unload()).toBe(true);
+  });
+
   it('un guardado que falla se dice y conserva el texto', async () => {
     const { user, control } = await open();
     control.intercept = (_route, init) => (init.method === 'PATCH' ? offline() : undefined);

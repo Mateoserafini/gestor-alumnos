@@ -114,7 +114,11 @@ export function Observations({
               readOnly={readOnly}
               value={value}
               onChange={(event) => {
-                setDraft(event.target.value);
+                const next = event.target.value;
+                // Escrito de vuelta como está guardado no es un borrador, salvo con un guardado en
+                // camino: ahí lo guardado está por cambiar.
+                if (next === saved && !update.isPending) return reset();
+                setDraft(next);
                 setError(undefined);
               }}
               className={`${CONTROL_CLASS} h-72 resize-y py-2`}

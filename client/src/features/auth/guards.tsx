@@ -6,8 +6,9 @@ import { Notice } from '../../core/components/Notice';
 import { Skeleton } from '../../core/components/Skeleton';
 import { UnsavedProvider } from '../../core/navigation/unsaved';
 import { AuthLayout } from './AuthLayout';
-import { useAuth } from './AuthProvider';
+import { demoWasOpen, useAuth } from './AuthProvider';
 import { CheckEmailPage } from './CheckEmailPage';
+import { DemoNotice } from './DemoNotice';
 import { hasGoogleScript } from './GoogleSignIn';
 import { returnPath } from './returnPath';
 import { UserMenu } from './UserMenu';
@@ -65,8 +66,8 @@ export function RequireAuth() {
         <Navigate
           to="/login"
           replace
-          // Si cerró la sesión, quien entre después arranca en la portada.
-          state={state.signedOut ? null : { from: pathname + search + hash }}
+          // Si cerró la sesión o terminó una demo, quien entre después arranca en la portada.
+          state={state.signedOut || demoWasOpen() ? null : { from: pathname + search + hash }}
         />
       );
     case 'authenticated':
@@ -76,7 +77,12 @@ export function RequireAuth() {
       if (hasGoogleScript()) return <FreshPage />;
       return (
         <UnsavedProvider key={state.user.id}>
-          <AppShell userMenu={<UserMenu user={state.user} />}>
+          <AppShell
+            userMenu={<UserMenu user={state.user} />}
+            notice={
+              state.user.demoExpiresAt && <DemoNotice expiresAt={state.user.demoExpiresAt} />
+            }
+          >
             <Outlet />
           </AppShell>
           {preferencesError && (

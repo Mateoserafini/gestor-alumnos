@@ -22,10 +22,13 @@ export function findGrades(db: Executor, studentId: string): Promise<LoadedGrade
   return db.select(gradeColumns).from(grades).where(eq(grades.studentId, studentId));
 }
 
+/** Cómo se guarda lo cargado: la nota o el ausente. */
+export const gradeValue = (input: GradeInput) =>
+  'score' in input ? { score: input.score, absent: false } : { score: null, absent: true };
+
 /** Guarda el casillero, exista o no. */
 export async function upsertGrade(db: Executor, cell: Cell, input: GradeInput): Promise<void> {
-  const value =
-    'score' in input ? { score: input.score, absent: false } : { score: null, absent: true };
+  const value = gradeValue(input);
   await db
     .insert(grades)
     .values({ ...cell, ...value })

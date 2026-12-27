@@ -34,6 +34,7 @@ export function toPublicUser(user: repo.UserRow): PublicUser {
     emailVerified: user.emailVerified,
     theme: user.theme as Theme,
     accentColor: user.accentColor,
+    ...(user.demoExpiresAt && { demoExpiresAt: user.demoExpiresAt.toISOString() }),
   };
 }
 
@@ -46,8 +47,8 @@ export async function issueSession(
 ): Promise<Session> {
   // Sin cron: al emitir una sesión se borran los tokens vencidos de este usuario.
   await repo.deleteExpiredRefreshTokens(db, user.id, now);
-  const accessToken = await signAccessToken(user.id);
-  const refreshToken = await signRefreshToken(user.id, now, rotation?.jti);
+  const accessToken = await signAccessToken(user.id, user.demoExpiresAt);
+  const refreshToken = await signRefreshToken(user.id, now, rotation?.jti, user.demoExpiresAt);
   await repo.insertRefreshToken(db, {
     userId: user.id,
     tokenHash: hashToken(refreshToken.token),
@@ -178,12 +179,12 @@ async function replaySession(
   rotatedAt: Date,
   jti: string,
 ): Promise<Session | null> {
-  const successor = await signRefreshToken(user.id, rotatedAt, jti);
+  const successor = await signRefreshToken(user.id, rotatedAt, jti, user.demoExpiresAt);
   const row = await repo.findRefreshToken(db, hashToken(successor.token));
   if (!row) return null;
   return {
     user: toPublicUser(user),
-    accessToken: await signAccessToken(user.id),
+    accessToken: await signAccessToken(user.id, user.demoExpiresAt),
     refreshToken: row.revokedAt ? undefined : successor,
   };
 }

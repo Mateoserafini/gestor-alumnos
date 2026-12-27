@@ -20,6 +20,8 @@ const PUBLIC = [
   'post /api/v1/auth/verify-email',
   'post /api/v1/auth/forgot-password',
   'post /api/v1/auth/reset-password',
+  // Crea una cuenta demo sin credenciales, con su límite por IP y un tope de demos vivas.
+  'post /api/v1/auth/demo',
 ];
 const PRIVATE = routes.filter((route) => !PUBLIC.includes(nameOf(route)));
 
@@ -45,9 +47,11 @@ const MIDDLEWARE = [
   '/api/v1/courses requireAuth',
   '/api/v1/courses <anonymous>',
   '/api/v1/courses requireVerified',
+  '/api/v1/courses <anonymous>', // demoWriteLimit
   '/api/v1/students requireAuth',
   '/api/v1/students <anonymous>',
   '/api/v1/students requireVerified',
+  '/api/v1/students <anonymous>',
   '/ notFound',
   '/ errorHandler',
 ];

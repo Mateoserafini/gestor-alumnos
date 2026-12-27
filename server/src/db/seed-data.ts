@@ -1,10 +1,10 @@
-// Cursos, alumnos y notas inventados de las cuentas demo (local y producción).
+// Cursos, alumnos y notas inventados de las cuentas demo (local, producción y "Probar").
+import { randomUUID } from 'node:crypto';
 import type { CreateCourseInput } from '@gestora/shared/courses';
 import { ATTEMPTS } from '@gestora/shared/grades';
 import type { Executor } from '../config/db';
-import { insertCourse, setArchived } from '../modules/courses/courses.repository';
-import { upsertGrade } from '../modules/grades/grades.repository';
-import { insertStudent, updateStudent } from '../modules/students/students.repository';
+import { gradeValue } from '../modules/grades/grades.repository';
+import * as tables from './schema/index';
 
 const AROMOS = 'Instituto Los Aromos';
 const LAPACHO = 'Colegio del Lapacho';
@@ -95,44 +95,53 @@ function gradeCases(passing: number): (number | 'absent')[][] {
   ];
 }
 
-/** Carga los datos inventados en la cuenta `userId`, siempre iguales. */
+/**
+ * Carga los datos inventados en la cuenta `userId`, que tiene que estar vacía; siempre iguales. Tres
+ * inserciones en bloque: una demo se crea mientras alguien espera.
+ */
 export async function loadDemoData(
   db: Executor,
   userId: string,
 ): Promise<{ courses: number; students: number; grades: number }> {
-  const totals = { courses: 0, students: 0, grades: 0 };
+  const courses: (typeof tables.courses.$inferInsert)[] = [];
+  const students: (typeof tables.students.$inferInsert)[] = [];
+  const grades: (typeof tables.grades.$inferInsert)[] = [];
 
-  for (const [c, { students, archived, ...input }] of COURSES.entries()) {
-    const courseId = await insertCourse(db, userId, input);
+  for (const [c, { students: size, archived, ...input }] of COURSES.entries()) {
+    const courseId = randomUUID();
+    // La cuenta está vacía: el lugar en el panel es el de esta lista.
+    const archivedAt = archived ? new Date() : null;
+    courses.push({ ...input, id: courseId, userId, position: c, archivedAt });
     const cases = gradeCases(input.passingScore);
-    totals.courses += 1;
 
-    for (let s = 0; s < students; s += 1) {
+    for (let s = 0; s < size; s += 1) {
+      const studentId = randomUUID();
       // Los saltos son coprimos con el largo de cada lista: no se repiten dentro de un curso.
-      const student = await insertStudent(db, courseId, {
+      students.push({
+        id: studentId,
+        courseId,
         firstName: FIRST_NAMES[(c * 11 + s * 7) % FIRST_NAMES.length]!,
         lastName: LAST_NAMES[(c * 7 + s * 3) % LAST_NAMES.length]!,
+        // Solo a unos pocos de cada curso.
+        observations: s % 7 === 1 ? OBSERVATIONS[(c + s) % OBSERVATIONS.length]! : '',
       });
-      totals.students += 1;
-      // Solo a unos pocos de cada curso.
-      if (s % 7 === 1) {
-        const observations = OBSERVATIONS[(c + s) % OBSERVATIONS.length]!;
-        await updateStudent(db, student.id, { observations });
-      }
 
       for (let nucleus = 1; nucleus <= input.nucleusCount; nucleus += 1) {
         const values = cases[(c + s + nucleus * 2) % cases.length]!;
         for (const [index, value] of values.entries()) {
-          await upsertGrade(
-            db,
-            { studentId: student.id, nucleus, attempt: ATTEMPTS[index]! },
-            value === 'absent' ? { absent: true } : { score: value },
-          );
-          totals.grades += 1;
+          grades.push({
+            studentId,
+            nucleus,
+            attempt: ATTEMPTS[index]!,
+            ...gradeValue(value === 'absent' ? { absent: true } : { score: value }),
+          });
         }
       }
     }
-    if (archived) await setArchived(db, userId, courseId);
   }
-  return totals;
+
+  await db.insert(tables.courses).values(courses);
+  await db.insert(tables.students).values(students);
+  await db.insert(tables.grades).values(grades);
+  return { courses: courses.length, students: students.length, grades: grades.length };
 }

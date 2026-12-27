@@ -1,0 +1,3 @@
+ALTER TABLE "users" ADD COLUMN "demo_expires_at" timestamp with time zone;--> statement-breakpoint
+CREATE INDEX "users_demo_expires_at_idx" ON "users" USING btree ("demo_expires_at") WHERE "users"."demo_expires_at" IS NOT NULL;--> statement-breakpoint
+ALTER TABLE "users" ADD CONSTRAINT "users_demo_no_credentials_check" CHECK ("users"."demo_expires_at" IS NULL OR ("users"."password_hash" IS NULL AND "users"."google_id" IS NULL));

@@ -94,6 +94,18 @@ describe('DeleteDialog', () => {
     expect(confirm()).toBeEnabled();
   });
 
+  it.each([
+    ['3º B', '3° B'],
+    ['3° B', '3º B'],
+  ])('el ordinal º y el signo ° valen lo mismo: %s se confirma con %s', async (expected, typed) => {
+    const { open } = setup({ expected });
+    await open();
+    type(typed);
+    expect(confirm()).toBeEnabled();
+    type(typed.replace('3', '4'));
+    expect(confirm()).toBeDisabled();
+  });
+
   it('con el texto correcto, Enter confirma una sola vez', async () => {
     const onDelete = vi.fn(() => new Promise<void>(() => {}));
     const { user, open } = setup({ onDelete });
