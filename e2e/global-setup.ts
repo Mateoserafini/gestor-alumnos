@@ -13,10 +13,10 @@ const { Client } = createRequire(new URL('../server/package.json', import.meta.u
 };
 
 /**
- * Cada corrida gasta registros e ingresos del tope por IP (20 cada 15 minutos): se vacían los
- * contadores antes de empezar, solo en una base de pruebas. El limitador queda igual.
+ * Las pruebas gastan más registros que el tope por IP (20 cada 15 minutos): se vacían los contadores
+ * al empezar y tras cada cuenta creada, solo en una base de pruebas. El limitador queda igual.
  */
-export default async function setup(): Promise<void> {
+export default async function clearRateLimits(): Promise<void> {
   const database = new URL(TEST_DATABASE_URL).pathname.slice(1);
   if (!database.startsWith('gestor_test')) {
     throw new Error(`El E2E solo corre contra una base de pruebas, no contra "${database}".`);

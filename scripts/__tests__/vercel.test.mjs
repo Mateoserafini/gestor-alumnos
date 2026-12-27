@@ -31,7 +31,13 @@ test('vercel.json usa ese script, instala las dependencias de build y corre buil
   assert.equal(vercelJson.buildCommand, 'pnpm build:vercel');
 });
 
-const FILES = new Set(['/index.html', '/assets/index-abc.js']);
+const FILES = new Set([
+  '/index.html',
+  '/assets/index-abc.js',
+  '/sw.js',
+  '/manifest.webmanifest',
+  '/theme-boot.js',
+]);
 const request = (path) => resolveRequest(outputConfig(), (file) => FILES.has(file), path);
 const csp = () =>
   Object.fromEntries(
@@ -67,10 +73,28 @@ test('la CSP permite la app y lo que pide Google, sin scripts en línea', () => 
     'font-src': "'self'",
     'connect-src': "'self' https://accounts.google.com/gsi/",
     'frame-src': 'https://accounts.google.com/gsi/',
+    'worker-src': "'self'",
+    'manifest-src': "'self'",
     'frame-ancestors': "'none'",
     'base-uri': "'none'",
     'form-action': "'self'",
   });
+});
+
+// Sin hash en el nombre: si quedaran guardados, una versión nueva no llegaría nunca.
+test('el service worker, el manifest y theme-boot.js se revalidan y salen con su tipo', () => {
+  for (const [path, type] of [
+    ['/sw.js', 'text/javascript; charset=utf-8'],
+    ['/manifest.webmanifest', 'application/manifest+json'],
+    ['/theme-boot.js', undefined],
+  ]) {
+    const { kind, file, headers } = request(path);
+    assert.deepEqual([kind, file], ['static', path], path);
+    assert.equal(headers['cache-control'], 'no-cache', path);
+    assert.equal(headers['content-type'], type, path);
+    assert.equal(headers['x-content-type-options'], 'nosniff', path);
+    assert.ok(headers['content-security-policy'], path);
+  }
 });
 
 test('los assets con hash se cachean para siempre; uno que no está es 404 sin caché', () => {

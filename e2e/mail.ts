@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import clearRateLimits from './global-setup';
 
 /** El server de pruebas guarda los mails en vez de mandarlos (`server/src/test/e2e-server.ts`). */
 const API_URL = `http://localhost:${process.env.API_PORT || '3101'}`;
@@ -29,4 +30,5 @@ export async function verifyFromCheckEmail(
   // La respuesta deja en el navegador la cookie de la sesión nueva.
   expect((await page.request.post('/api/v1/auth/verify-email', { data })).status()).toBe(200);
   await page.getByRole('button', { name: 'Ya verifiqué' }).click();
+  await clearRateLimits();
 }

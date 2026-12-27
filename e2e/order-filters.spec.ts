@@ -59,6 +59,18 @@ async function swipe(page: Page, from: { x: number; y: number }, to: { x: number
   await cdp.detach();
 }
 
+/**
+ * Recién levantada, dnd-kit empieza a escuchar las flechas en el turno siguiente y mide las
+ * carpetas: dos cuadros alcanzan, y nadie aprieta más rápido.
+ */
+const lifted = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 50))),
+      ),
+  );
+
 test('ordenar arrastrando y filtrar por colegio y ciclo', async ({ page }, testInfo) => {
   const mobile = testInfo.project.name === 'mobile';
   await register(page, `orden-${testInfo.project.name}-${Date.now()}@example.com`);
@@ -77,6 +89,7 @@ test('ordenar arrastrando y filtrar por colegio y ciclo', async ({ page }, testI
   let response = saved(page);
   await page.keyboard.press('Space');
   await expect(page.getByText('Levantaste 1° A, posición 1 de 4.')).toBeAttached();
+  await lifted(page);
   await page.keyboard.press(next);
   await expect(page.getByText('1° A pasa a la posición 2 de 4.')).toBeAttached();
   await page.keyboard.press('Space');
@@ -135,6 +148,7 @@ test('ordenar arrastrando y filtrar por colegio y ciclo', async ({ page }, testI
   await handle(page, '1° A').focus();
   await page.keyboard.press('Space');
   await expect(page.getByText('Levantaste 1° A, posición 1 de 3.')).toBeAttached();
+  await lifted(page);
   await page.keyboard.press(next);
   await expect(page.getByText('1° A pasa a la posición 2 de 3.')).toBeAttached();
   await page.keyboard.press('Space');

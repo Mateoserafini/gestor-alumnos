@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- La carpeta del encabezado (Folder de lucide) sobre el color principal. El dibujo entra en la
+       zona segura de los íconos "maskable": scripts/render-icons.mjs solo le quita las esquinas. -->
+  <rect width="512" height="512" rx="112" fill="#b4381f" />
+  <g transform="translate(88 95) scale(14)" fill="#edc3b4" stroke="#fdfbf8" stroke-width="2"
+    stroke-linecap="round" stroke-linejoin="round">
+    <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+  </g>
+</svg>

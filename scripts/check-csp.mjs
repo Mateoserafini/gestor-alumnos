@@ -17,6 +17,8 @@ const TYPES = {
   '.css': 'text/css',
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
   '.woff2': 'font/woff2',
 };
 
@@ -56,7 +58,10 @@ const server = createServer((req, res) => {
   for (const [name, value] of Object.entries(route.headers)) res.setHeader(name, value);
   if (route.kind === 'function') return api(req, res);
   if (route.kind === 'missing') return res.writeHead(404).end();
-  res.setHeader('content-type', TYPES[extname(route.file)] ?? 'application/octet-stream');
+  // Las rutas mandan: el tipo del service worker y el del manifest salen de ahí.
+  if (!route.headers['content-type']) {
+    res.setHeader('content-type', TYPES[extname(route.file)] ?? 'application/octet-stream');
+  }
   res.end(readFileSync(staticPath(route.file)));
 });
 await new Promise((resolve, reject) => server.once('error', reject).listen(PORT, resolve));
@@ -79,6 +84,27 @@ try {
 
   await page.goto(ORIGIN);
   await expect(page.getByRole('heading', { name: 'Entrá a tu cuenta' })).toBeVisible();
+
+  // El service worker, con la CSP de su respuesta: si no lo deja traer su código o la app, no se
+  // activa. Desde la recarga, todo lo que sigue se prueba con él al mando.
+  await expect
+    .poll(
+      () =>
+        page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.active?.state),
+      { timeout: 15_000 },
+    )
+    .toBe('activated');
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Entrá a tu cuenta' })).toBeVisible();
+  if (!(await page.evaluate(() => !!navigator.serviceWorker.controller))) {
+    throw new Error('El service worker no tomó la página.');
+  }
+  const cdp = await context.newCDPSession(page);
+  const manifest = await cdp.send('Page.getAppManifest');
+  if (!manifest.data || manifest.errors.length) {
+    throw new Error(`Manifest con errores: ${JSON.stringify(manifest.errors)}`);
+  }
+  step('service worker y manifest');
 
   // Google Identity Services bajo esta CSP: su script, su estilo, su pedido y su marco.
   await page.evaluate(

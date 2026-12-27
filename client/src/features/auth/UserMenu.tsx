@@ -2,6 +2,7 @@ import type { PublicUser } from '@gestora/shared/auth';
 import { ChevronDown, LogOut, Moon, Settings, Sun, UserRound } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { InstallApp } from '../../app/pwa/InstallApp';
 import { errorMessage } from '../../core/api/errorMessage';
 import { Button } from '../../core/components/Button';
 import { Notice } from '../../core/components/Notice';
@@ -92,6 +93,7 @@ export function UserMenu({ user }: { user: PublicUser }) {
               <Settings aria-hidden className="size-4" />
               Preferencias
             </Link>
+            <InstallApp />
           </div>
           {error && (
             <Notice tone="error">

@@ -5,6 +5,8 @@ import { RouterProvider } from 'react-router/dom';
 import { createQueryClient } from '../core/api/query';
 import { AuthProvider } from '../features/auth/AuthProvider';
 import { AppRoutes } from './AppRoutes';
+import { OfflineScreen } from './pwa/OfflineScreen';
+import { UpdatePrompt } from './pwa/UpdatePrompt';
 
 const queryClient = createQueryClient();
 
@@ -26,6 +28,8 @@ export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
+      <UpdatePrompt />
+      <OfflineScreen />
     </QueryClientProvider>
   );
 }

@@ -1,0 +1,19 @@
+/* Instalada, la página llega hasta los bordes (viewport-fit=cover): se deja libre la muesca y la
+   barra de inicio. En `base` para que mande lo que la app pone en capas de más arriba. */
+@layer base {
+  body,
+  [data-side-panel] {
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+      env(safe-area-inset-left);
+  }
+
+  /* Los avisos flotantes (`Notice floating`) suben por encima de la barra de inicio. */
+  .fixed.bottom-4 {
+    margin-bottom: env(safe-area-inset-bottom);
+  }
+
+  /* Con un panel abierto, el aviso de versión queda arriba de sus botones: pide guardar. */
+  body:has([data-side-panel]) .fixed:has([data-update-notice]) {
+    margin-bottom: calc(4rem + env(safe-area-inset-bottom));
+  }
+}

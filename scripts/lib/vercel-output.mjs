@@ -22,6 +22,9 @@ const SECURITY_HEADERS = {
     "font-src 'self'",
     `connect-src 'self' ${GOOGLE}`,
     `frame-src ${GOOGLE}`,
+    // El service worker y el manifest de la app instalable.
+    "worker-src 'self'",
+    "manifest-src 'self'",
     "frame-ancestors 'none'",
     "base-uri 'none'",
     "form-action 'self'",
@@ -37,6 +40,17 @@ export const outputConfig = () => ({
     {
       src: '^/assets/.*',
       headers: { 'Cache-Control': 'public, max-age=31536000, immutable' },
+      continue: true,
+    },
+    // Sin hash en el nombre, se revalidan (regla de arriba); estos dos, además, con su tipo exacto.
+    {
+      src: '^/sw\\.js$',
+      headers: { 'Content-Type': 'text/javascript; charset=utf-8' },
+      continue: true,
+    },
+    {
+      src: '^/manifest\\.webmanifest$',
+      headers: { 'Content-Type': 'application/manifest+json' },
       continue: true,
     },
     { handle: 'filesystem' },
