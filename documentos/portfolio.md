@@ -7,6 +7,7 @@ Lista para pegar en `matuserafini-dev`, en `src/i18n/ui.ts`: un objeto en `es.pr
 | Dato | Valor |
 | :--- | :--- |
 | Ruta | `src/assets/shots/gestora-alumnos.png` |
+| Archivo listo | [`capturas/portfolio.png`](capturas/portfolio.png): copiarlo a esa ruta con ese nombre |
 | Formato | PNG: `ProjectShot.astro` solo busca `*.png`, así que las `.webp` del README no sirven tal cual |
 | Tamaño | 1440 × 900 (se muestra a 480, 720 o 1080 px de ancho) |
 | Contenido | El panel de cursos en tema claro, con los datos inventados de la demo |
