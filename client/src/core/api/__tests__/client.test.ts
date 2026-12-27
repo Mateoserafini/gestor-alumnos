@@ -305,6 +305,21 @@ describe('cliente HTTP', () => {
     expect(calls('/auth/logout')).toHaveLength(1);
   });
 
+  it('cerrar en todos los dispositivos espera la renovación en curso', async () => {
+    const pending = deferred<Response>();
+    const { api, calls } = setup({
+      '/auth/refresh': () => pending.promise,
+      '/auth/logout-all': () => json(204),
+    });
+    const refreshing = api.refresh();
+    const signingOut = api.signOutEverywhere();
+    await Promise.resolve();
+    expect(calls('/auth/logout-all')).toHaveLength(0);
+    pending.resolve(session());
+    await Promise.all([refreshing, signingOut]);
+    expect(calls('/auth/logout-all')).toHaveLength(1);
+  });
+
   it('una renovación que llega después de terminada la sesión no la revive', async () => {
     const pending = deferred<Response>();
     const { api, events } = setup({ '/auth/refresh': () => pending.promise });

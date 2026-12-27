@@ -307,7 +307,7 @@ describe('cerrar sesión en todos los dispositivos', () => {
     other.close();
   });
 
-  it('si falla dice que las sesiones siguen abiertas y queda adentro', async () => {
+  it('si falla no da por cerradas las sesiones y queda adentro', async () => {
     const { user } = setup({
       '/auth/logout-all': () => failure(500, 'INTERNAL_ERROR', 'Algo falló.'),
     });
@@ -315,10 +315,32 @@ describe('cerrar sesión en todos los dispositivos', () => {
     await user.click(closeAll());
     await user.click(confirm());
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'No se pudieron cerrar las sesiones: siguen abiertas. Algo falló.',
+      'No pudimos confirmar que se cerraran las sesiones. Algo falló.',
     );
     expect(screen.getByRole('heading', { name: 'Preferencias' })).toBeInTheDocument();
     expect(closeAll()).toBeEnabled();
+  });
+
+  it.each([
+    ['/auth/logout-all', 'todos'],
+    ['/auth/logout', 'este equipo'],
+  ])('si %s falla después de "Descartar", lo que falta guardar sigue protegido', async (path) => {
+    const { user } = setup({ [path]: () => failure(500, 'INTERNAL_ERROR', 'Algo falló.') });
+    await opened();
+    await user.type(screen.getByLabelText('Nombre'), ' Dos');
+    if (path === '/auth/logout-all') {
+      await user.click(closeAll());
+      await user.click(confirm());
+    } else {
+      await user.click(screen.getByRole('button', { name: TEACHER.name }));
+      await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    }
+    await user.click(screen.getByRole('button', { name: 'Descartar' }));
+    await screen.findByRole('alert');
+    expect(screen.getByLabelText('Nombre')).toHaveValue(`${TEACHER.name} Dos`);
+    const leaving = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(leaving);
+    expect(leaving.defaultPrevented).toBe(true);
   });
 
   it('con algo sin guardar pregunta antes, como al cerrar sesión', async () => {

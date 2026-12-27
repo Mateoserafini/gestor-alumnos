@@ -22,13 +22,15 @@ export type UnsavedSource = {
 type Source = UnsavedSource & { discarded: boolean };
 type Asking = { source: Source; proceed: () => void; cancel: () => void };
 
+type LeaveAction = () => void | Promise<boolean>;
+
 type Guard = {
   register: (source: Source) => () => void;
   /**
    * Ejecuta `action` cuando no queda nada por perder; si hay algo, pregunta antes. `atRisk` acota
-   * qué se perdería.
+   * qué se perdería. Si `action` contesta `false` no se fue: lo descartado vuelve a protegerse.
    */
-  confirmLeave: (action: () => void, atRisk?: (source: Source) => boolean) => void;
+  confirmLeave: (action: LeaveAction, atRisk?: (source: Source) => boolean) => void;
 };
 
 const UnsavedContext = createContext<Guard | null>(null);
@@ -65,14 +67,16 @@ export function UnsavedProvider({ children }: { children: ReactNode }) {
     },
     confirmLeave(action, atRisk = () => true) {
       const found = [...sources].filter((source) => losing(source) && atRisk(source));
-      if (found.length === 0) return action();
+      if (found.length === 0) return void action();
       setAsking({
         source: found[0]!,
         cancel: () => {},
         proceed: () => {
           // Lo descartado no vuelve a trabar la navegación que haga `action`.
-          found.forEach((source) => (source.discarded = true));
-          action();
+          const discard = (discarded: boolean) =>
+            found.forEach((source) => (source.discarded = discarded));
+          discard(true);
+          void action()?.then((left) => discard(left));
         },
       });
     },
@@ -127,7 +131,7 @@ function useGuard(): Guard {
 export function useConfirmLeave() {
   const guard = useGuard();
   return useCallback(
-    (action: () => void, to?: string) =>
+    (action: LeaveAction, to?: string) =>
       guard.confirmLeave(action, to === undefined ? undefined : (source) => !source.keeps?.(to)),
     [guard],
   );

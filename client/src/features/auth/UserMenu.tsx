@@ -34,9 +34,13 @@ export function UserMenu({ user }: { user: PublicUser }) {
     setPending(true);
     try {
       await logout();
+      return true;
     } catch (cause) {
       setError(errorMessage(cause));
       setPending(false);
+      // La pregunta por lo que falta guardar cierra el menú, y el aviso está acá.
+      setOpen(true);
+      return false;
     }
   }
 
@@ -104,7 +108,7 @@ export function UserMenu({ user }: { user: PublicUser }) {
             variant="secondary"
             icon={LogOut}
             loading={pending}
-            onClick={() => confirmLeave(() => void signOut())}
+            onClick={() => confirmLeave(signOut)}
           >
             Cerrar sesión
           </Button>

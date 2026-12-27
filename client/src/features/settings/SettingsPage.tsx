@@ -113,9 +113,11 @@ function Sessions() {
     setPending(true);
     try {
       await logoutEverywhere();
+      return true;
     } catch (cause) {
       setError(errorMessage(cause));
       setPending(false);
+      return false;
     }
   }
 
@@ -126,7 +128,7 @@ function Sessions() {
         Cerrá tu sesión en este equipo y en todos los demás donde hayas entrado. {SLOW_DEVICES}
       </p>
       {error && (
-        <Notice tone="error">No se pudieron cerrar las sesiones: siguen abiertas. {error}</Notice>
+        <Notice tone="error">No pudimos confirmar que se cerraran las sesiones. {error}</Notice>
       )}
       <Button
         variant="secondary"
@@ -145,7 +147,7 @@ function Sessions() {
         onCancel={() => setAsking(false)}
         onConfirm={() => {
           setAsking(false);
-          confirmLeave(() => void closeAll());
+          confirmLeave(closeAll);
         }}
       />
     </Card>
