@@ -406,10 +406,13 @@ describe('límites', () => {
       await signUp();
       expect((await attempt('nada', 'no-es-la-clave')).status).toBe(400);
       expect((await attempt(mail.tokenFor(), PASSWORD)).status).toBe(200);
-      const { rows } = await getDb().execute<{ hits: number }>(
-        sql`select hits from rate_limits where key like 'auth:login-email:%'`,
-      );
-      expect(rows.map(({ hits }) => hits)).toEqual([0]);
+      // El acierto se descuenta después de responder.
+      await vi.waitFor(async () => {
+        const { rows } = await getDb().execute<{ hits: number }>(
+          sql`select hits from rate_limits where key like 'auth:login-email:%'`,
+        );
+        expect(rows.map(({ hits }) => hits)).toEqual([0]);
+      });
     });
   });
 
