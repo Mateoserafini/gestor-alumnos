@@ -34,7 +34,8 @@ export function CourseFolder({
   studentCount,
   compact = false,
   hasAction = false,
-}: CourseFolderProps & { compact?: boolean; hasAction?: boolean }) {
+  hasHandle = false,
+}: CourseFolderProps & { compact?: boolean; hasAction?: boolean; hasHandle?: boolean }) {
   const Icon = courseIcon(icon);
   return (
     <span style={courseFaceStyle(color)} className="flex min-w-0 flex-1 flex-col">
@@ -44,7 +45,7 @@ export function CourseFolder({
           compact ? 'px-4 py-3' : 'min-h-44 p-5 max-sm:min-h-36'
         }`}
       >
-        <span className="flex items-start justify-between gap-3">
+        <span className={`flex items-start justify-between gap-3 ${hasHandle ? 'pr-9' : ''}`}>
           <span
             // Un nombre largo baja a 23px: a 36px las palabras se partirían al medio.
             className={`min-w-0 font-bold tabular-nums ${
@@ -89,6 +90,8 @@ type CourseCardProps = Omit<LinkProps, 'color' | 'children'> &
   CourseFolderProps & {
     /** Control sobre la esquina de abajo, al lado del enlace y no adentro. */
     action?: ReactNode;
+    /** Control arriba a la derecha, al lado del ícono y tampoco adentro del enlace. */
+    handle?: ReactNode;
   };
 
 /** La carpeta de un curso: toda la tarjeta lleva al curso. */
@@ -102,6 +105,7 @@ export function CourseCard({
   icon,
   studentCount,
   action,
+  handle,
   className = '',
   ...link
 }: CourseCardProps) {
@@ -114,8 +118,10 @@ export function CourseCard({
         <CourseFolder
           {...{ school, subject, gradeDivision, schoolYear, shift, color, icon, studentCount }}
           hasAction={!!action}
+          hasHandle={!!handle}
         />
       </Link>
+      {handle}
       {action}
     </div>
   );

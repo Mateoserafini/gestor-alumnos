@@ -35,7 +35,7 @@ function CourseScreen({ courseId }: { courseId: string }) {
   const { data: course, error, refetch } = useCourse(courseId);
   useTitle(course && courseName(course));
   const { notify, dismiss, notice } = useNotice();
-  const form = useCourseForm(notify, dismiss);
+  const form = useCourseForm((message) => notify(message), dismiss);
   const archive = useArchive(notify);
   const students = useCourseStudents({
     courseId,

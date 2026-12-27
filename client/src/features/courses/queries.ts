@@ -30,6 +30,19 @@ export function useCourse(courseId: string) {
   });
 }
 
+/** Guarda el orden del panel: todos los cursos activos. */
+export function useReorderCourses() {
+  const { client: api } = useAuth();
+  const queryClient = useQueryClient();
+  return useMutation({
+    // De a uno y en orden: así el último que mueve es el que queda guardado.
+    scope: { id: 'course-order' },
+    mutationFn: (courseIds: string[]) =>
+      api.request('/courses/order', coursesResponseSchema, { method: 'PUT', body: { courseIds } }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: courseKeys.all }),
+  });
+}
+
 /** Escritura sobre un curso, con la invalidación de `core/api/query`. */
 function useCourseMutation<T>(send: (variables: T) => Promise<{ data: { course: Course } }>) {
   const queryClient = useQueryClient();

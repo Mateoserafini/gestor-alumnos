@@ -81,7 +81,7 @@ type CourseFormPanelProps = {
   /** Sin curso, se crea uno. */
   course?: Course;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (course: Course) => void;
   onDirtyChange: (dirty: boolean) => void;
 };
 
@@ -152,8 +152,8 @@ export function CourseFormPanel({ course, onClose, onSaved, onDirtyChange }: Cou
     busy.current = true;
     showErrors({});
     try {
-      await save.mutateAsync({ id: course?.id, input: parsed.data });
-      onSaved();
+      const { data } = await save.mutateAsync({ id: course?.id, input: parsed.data });
+      onSaved(data.course);
     } catch (error) {
       const apiError = error instanceof ApiRequestError ? error : undefined;
       if (apiError?.code === 'NUCLEI_IN_USE') {

@@ -9,7 +9,10 @@ type Target = { id: string; course?: Course };
  * El panel de crear o editar de una pantalla. Con cambios sin guardar, cerrarlo, abrir otro o
  * salir de la pantalla pregunta antes (`core/navigation/unsaved`).
  */
-export function useCourseForm(onSaved: (message: string) => void, onOpen: () => void) {
+export function useCourseForm(
+  onSaved: (message: string, course: Course) => void,
+  onOpen: () => void,
+) {
   const [target, setTarget] = useState<Target | null>(null);
   const [dirty, setDirty] = useState(false);
   /** Ejecuta `action` cuando no queda nada por perder. */
@@ -21,9 +24,9 @@ export function useCourseForm(onSaved: (message: string) => void, onOpen: () => 
       course={target.course}
       onDirtyChange={setDirty}
       onClose={() => leave(() => setTarget(null))}
-      onSaved={() => {
+      onSaved={(saved) => {
         setTarget((shown) => (shown?.id === target.id ? null : shown));
-        onSaved(target.course ? 'Cambios guardados.' : 'Curso creado.');
+        onSaved(target.course ? 'Cambios guardados.' : 'Curso creado.', saved);
       }}
     />
   );

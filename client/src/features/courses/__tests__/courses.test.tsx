@@ -80,6 +80,8 @@ const field = (label: string) => within(panel()).getByLabelText(label, { selecto
 const location = () => screen.getByTestId('location').textContent;
 const card = (name: RegExp) => screen.getByRole('link', { name });
 const confirmation = () => screen.getByRole('dialog', { name: /¿/ });
+// Con dos o más cursos hay otra región de estado, vacía: la de los avisos al arrastrar.
+const shownNotice = () => screen.getAllByRole('status').find((status) => status.textContent);
 // jsdom no envía con Enter si el botón está fuera del <form>; el navegador sí (lo cubre el E2E).
 const send = (user: ReturnType<typeof userEvent.setup>) =>
   user.click(within(panel()).getByRole('button', { name: /^(Crear curso|Guardar)$/ }));
@@ -193,7 +195,7 @@ describe('formulario de curso', () => {
     await send(user);
     expect(await screen.findByRole('link', { name: /5° A/ })).toBeInTheDocument();
     noPanel();
-    expect(screen.getByRole('status')).toHaveTextContent('Curso creado.');
+    expect(shownNotice()).toHaveTextContent('Curso creado.');
     expect(body(sent('/courses', 'POST')[0]![1]!)).toEqual({
       school: 'Colegio del Aromo',
       subject: null,
@@ -288,7 +290,7 @@ describe('formulario de curso', () => {
       icon: 'atom',
       gradeDivision: '3° B',
     });
-    expect(screen.getByRole('status')).toHaveTextContent('Cambios guardados.');
+    expect(shownNotice()).toHaveTextContent('Cambios guardados.');
     expect(screen.getByRole('button', { name: 'Acciones de 3° B Matemática' })).toHaveFocus();
   });
 
