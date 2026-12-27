@@ -2,9 +2,15 @@
 
 Lista viva de lo que está abierto. Se actualiza en cada sesión: lo resuelto **sale de acá** y se anota en la sesión correspondiente de [`sesiones/`](./sesiones/).
 
-Última actualización: sesión 04.
+Última actualización: sesión 05.
 
 ## Para vos (Mateo)
+
+### Antes de que tu tía cargue alumnos reales
+
+- [ ] Decirle que los alumnos reales van **en su propia cuenta, nunca en una demo**: la demo se borra al salir o a las 24 horas.
+- [ ] Esperar a que esté publicado el borrado definitivo ([sesión 05](./sesiones/sesion-05.md)).
+- [ ] Pasarle este consejo sobre las **observaciones** (Propuesto): anotar hechos de la escuela (cómo participa, qué entregó, qué repasar); nada de salud, familia, documento, teléfono ni dirección; y escribir como si el alumno o su familia pudieran leerlo.
 
 ### 1. Probar la app instalable en aparatos reales
 
@@ -38,11 +44,14 @@ En cada uno, mirá:
 
 ### 3. Decidir
 
-- [ ] **Bloqueo automático** si la app queda sin usar. Recomendado: **sí, a los 30 minutos**. Hoy la sesión sigue abierta.
-- [ ] **Borrado definitivo** de alumnos archivados. Recomendado: **sí, con confirmación**. Hoy solo se archiva.
-- [ ] **No cargar alumnos reales** hasta tener ese borrado (son menores).
+- [ ] Preguntarle a tu tía si quiere que la sesión se **cierre sola** cuando la app queda sin usar, y después de cuánto. Recomendado: **sí, a los 30 minutos**. Hoy sigue abierta.
+- [ ] Más adelante, si se le pone **licencia** al repositorio. Hoy no tiene ninguna.
 
 ### 4. Cuentas externas
+
+- [ ] GitHub: cargar la descripción, los temas y la dirección del sitio del repositorio.
+- [ ] Portafolio: pegar la [entrada](./portfolio.md) y su imagen, después de publicar.
+- [ ] Neon: borrar las ramas `backup-pre-migrate-…` viejas cuando ya no hagan falta. Conservan los datos borrados después, también los eliminados para siempre.
 
 - [ ] Mail: creá una cuenta con una casilla tuya que no hayas usado y mirá si llega, y si cae en spam.
 - [ ] Google ya te funcionó. Confirmar que la pantalla de consentimiento esté publicada: si no, quizá solo entren cuentas de prueba.
@@ -62,6 +71,10 @@ En cada uno, mirá:
 - [ ] Ver que lleguen a una casilla real los mails de verificación, de recuperación y de "tu contraseña cambió" (Resend solo aceptó un envío a su dirección de prueba).
 
 **Avisos de las revisiones** (no frenan la publicación)
+
+- [ ] `theme.ts` usa `localStorage` sin protección: si el navegador no lo permite, falla.
+- [ ] Después de "Descartar", el foco del teclado cae a la página.
+- [ ] Con 5 IP o más todavía se pueden ocupar todas las demos por un día.
 
 - [ ] Una cookie vieja robada puede gastar el cupo de `refresh` o de `logout` de su dueña (aceptado).
 - [ ] Una pestaña atrasada de una cuenta puede cerrar la cookie de la otra.
@@ -97,5 +110,6 @@ Ninguno conocido.
 - Dos pestañas sobre el mismo casillero: gana la última escritura, sin aviso.
 - Las notas sin guardar viven solo en memoria: si se cae el navegador, se pierden.
 - Sin probar en Firefox, Safari, un teléfono real ni con lector de pantalla.
+- Las demos vencidas de las que nadie salió se borran de a 5 cuando hay pedidos: sin visitas, quedan en la base más de 24 horas.
 - Las pruebas usan Postgres 17 y producción usa la 18.
 - Falta `PRODUCT.md`, el contexto de producto que usa `impeccable`.

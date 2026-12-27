@@ -2,7 +2,7 @@
 
 Aplicación web para que una profesora de secundario organice sus cursos, sus alumnos y las notas de cada uno, desde la notebook o el celular.
 
-> **Estado:** publicada en <https://gestora-alumnos.matuserafini.com> (fases 0 a 6, con orden, filtros, tema y app instalable). Mail y Google están encendidos; falta ver un mail en una casilla real. Qué está y qué falta: [`roadmap.md`](./roadmap.md).
+> **Estado:** publicada en <https://gestora-alumnos.matuserafini.com> (fases 0 a 6, con orden, filtros, tema y app instalable). Observaciones, borrado definitivo y demo sin registro están construidos; su publicación se anota en la [sesión 05](./sesiones/sesion-05.md). Mail y Google están encendidos; falta ver un mail en una casilla real. Qué está y qué falta: [`roadmap.md`](./roadmap.md).
 > **Cómo leer:** **Confirmado** = lo dijiste vos · **Propuesto** = recomendación todavía sin aprobar · **Por definir** = pregunta abierta, con su número (P7, P9…), al final.
 
 ## 1. Para quién y qué problema resuelve
@@ -20,6 +20,9 @@ Aplicación web para que una profesora de secundario organice sus cursos, sus al
 2. Ve su panel: los cursos como **cartas (cards)** y un botón **"Crear curso"** (Confirmado). Sin cursos, el panel vacío la invita a crear el primero (Propuesto).
 3. Entra a un curso y ve la **lista de alumnos** (Confirmado).
 4. Toca un alumno y edita sus datos y notas en un **panel lateral, con la lista visible al lado**, nunca en otra pestaña (Confirmado). En el teléfono el formulario ocupa toda la pantalla (Propuesto).
+5. En ese mismo panel escribe las **observaciones** del alumno (Confirmado).
+
+Quien quiera mirar sin crear una cuenta toca **"Probar sin registrarte"** y entra a una demo propia (Confirmado).
 
 ## 3. Alcance de la v1
 
@@ -34,6 +37,14 @@ Aplicación web para que una profesora de secundario organice sus cursos, sus al
 | Cursos | Editar los datos de un curso | Propuesto |
 | Alumnos | Cargar **uno por uno** y editar nombre y apellido; el ID es automático y no se muestra | Confirmado |
 | Archivo | Al borrar un curso o un alumno, **se archiva y se puede recuperar** | Confirmado |
+| Borrado definitivo | Solo de lo archivado: "primero lo archivas y después lo puedes borrar definitivamente" | Confirmado |
+| Borrado definitivo | Pide una confirmación que no se pueda completar sin querer | Confirmado |
+| Borrado definitivo | Se confirma escribiendo el apellido, o el año y división | Propuesto |
+| Observaciones | Un texto largo por alumno, que se puede editar. Se ve al abrir el alumno y no en la lista | Confirmado |
+| Observaciones | Hasta 5000 caracteres; se guardan con "Guardar" | Propuesto |
+| Demo | "Probar sin registrarte": cada visitante tiene la suya, con datos inventados, y se borra sola a las 24 horas | Confirmado |
+| Demo | Salir de la demo la borra en el acto | Propuesto |
+| Demo | Topes: 6 por IP cada 24 horas, 50 a la vez y, en cada una, 600 cambios y 200 kB de texto | Propuesto |
 | Notas | Por núcleo: evaluación y dos recuperatorios, con opción de marcar "Ausente" | Confirmado |
 | Personalización | Color e ícono de cada card; orden de las cards arrastrando | Confirmado |
 | Personalización | Tema general de la app: claro u oscuro y color principal | Confirmado |
@@ -87,7 +98,7 @@ Aplicación web para que una profesora de secundario organice sus cursos, sus al
 | En notebook, panel lateral con la lista visible al lado | Confirmado |
 | En el teléfono, el formulario ocupa la pantalla | Propuesto |
 | Cargar una nota con la menor cantidad posible de clics, también con teclado | Propuesto |
-| Guardar solo los datos necesarios de los alumnos (son menores) | Propuesto |
+| Guardar solo los datos necesarios de los alumnos (son menores): nombre, apellido, notas y observaciones | Propuesto |
 | Diseño visual: [`DESIGN.md`](./DESIGN.md) | Confirmado |
 
 ### Seguridad
@@ -102,7 +113,6 @@ Aplicación web para que una profesora de secundario organice sus cursos, sus al
 | Carga sin conexión | Confirmado |
 | Importar listas de alumnos (se cargan uno por uno) | Confirmado |
 | Color por alumno (lo mencionaste al principio y no lo elegiste en el formulario) | Propuesto |
-| Borrado definitivo de cursos o alumnos (se archivan) | Propuesto |
 | Exportar notas | Propuesto (P12) |
 | Cursos compartidos entre profesoras | Propuesto (P9) |
 | Acceso para alumnos o familias | Propuesto |

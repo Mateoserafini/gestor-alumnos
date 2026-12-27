@@ -1,6 +1,6 @@
 # Diseño — Gestora de Alumnos
 
-> **Estado: Confirmado** por Mateo (2026-12-25): "Está todo aprobado el diseño". Las reglas que sumó la revisión con `impeccable` van marcadas *(revisión)*; las de *(fase 6)* son posteriores a esa aprobación y siguen **Propuestas**. Se mira en `/_diseno` (solo en desarrollo, datos inventados).
+> **Estado: Confirmado** por Mateo (2026-12-25): "Está todo aprobado el diseño". Las reglas que sumó la revisión con `impeccable` van marcadas *(revisión)*; las de *(fase 6)* y *(sesión 05)* son posteriores a esa aprobación y siguen **Propuestas**. Se mira en `/_diseno` (solo en desarrollo, datos inventados).
 
 ## Dirección
 
@@ -16,7 +16,7 @@ Los valores viven en `client/src/index.css` (variables CSS); ningún componente 
 | Texto | `ink`, `ink-2`, `muted` | Principal, secundario, ayudas y encabezados |
 | Líneas | `rule`, `edge` | Separadores; borde de campos (3:1) y sombra de "hay más" |
 | Principal (coral) | `accent`, `accent-soft` | Botón principal, foco, enlace, alumno abierto |
-| Estados | `pass`, `fail`, `absent` | Aprobado, no aprobado y error, ausente |
+| Estados | `pass`, `fail`, `absent` | Aprobado, no aprobado, error y borrado definitivo; ausente |
 
 - **Claro y oscuro:** `data-theme` en `<html>`; se sigue lo guardado en `localStorage` (`gestora.theme`), claro por defecto.
 - Color principal: se elige en Preferencias entre Coral (el de la app), Frambuesa, Ciruela, Violeta, Azul y Petróleo (core/design/accentColors.ts). Solo pisa --accent-seed; la luminosidad la fijan los tokens y cada color tiene el contraste AA probado en claro y oscuro. No hay color libre. Las carpetas y las notas no cambian. *(fase 6)*
@@ -49,7 +49,7 @@ Sin mayúsculas sostenidas ni letra espaciada.
 
 ## Componentes (`client/src/core/components`)
 
-- **Botón:** un solo principal por pantalla; `secondary` para lo demás y `quiet` para lo menor. `loading` lo bloquea sin cambiar el texto.
+- **Botón:** un solo principal por pantalla; `secondary` para lo demás y `quiet` para lo menor. `loading` lo bloquea sin cambiar el texto. `danger` (fondo rojo) es solo para confirmar lo que no se puede deshacer. *(sesión 05)*
 - **Campos:** rótulo siempre visible (`hideLabel` solo en grillas con encabezado), ayuda y error debajo, con ícono.
 - **Carpeta (`CourseCard`):** toda es un enlace. Año y división es lo más grande. Los nombres se leen enteros: la carpeta crece *(revisión)*.
 - Agarradera: arriba a la derecha de la carpeta, con los colores de la carpeta y 44px. Solo aparece si hay al menos dos carpetas a la vista. *(fase 6)*
@@ -57,6 +57,10 @@ Sin mayúsculas sostenidas ni letra espaciada.
 - Preferencias: una hoja por cosa (Apariencia, Tu cuenta, Sesiones). La de **Sesiones** tiene un solo botón secundario, "Cerrar sesión en todos los dispositivos": pide confirmar, avisa que los otros pueden tardar hasta 15 minutos y, si falla, dice que no pudimos confirmar que se cerraran. *(fase 6)*
 - **Panel (`SidePanel`):** no es modal; Esc cierra y el foco vuelve a quien lo abrió. Se usa dentro de `WithSidePanel`, con `key` por registro.
 - **Confirmación (`ConfirmDialog`):** `<dialog>` nativo; empieza en Cancelar.
+- **Eliminar para siempre (`DeleteDialog`):** borde rojo y triángulo de aviso, dice qué se pierde y que no se puede deshacer. Empieza con el foco en el campo y el botón se habilita recién al escribir el apellido, o el año y división; en un curso, además, después de contar sus alumnos. Con el pedido en camino no se cierra (en un curso, tampoco responde "atrás"); si falla, el error queda adentro y se reintenta. El botón que lo abre es `quiet` con texto rojo, y solo aparece en lo archivado. *(sesión 05)*
+- **Observaciones:** en el panel del alumno, un área de texto alta que se puede agrandar. Hasta que se leen hay un esqueleto. "Guardar" y "Cancelar" aparecen solo si hay cambios, y desde 4500 caracteres, el contador. En lo archivado se leen como texto. *(sesión 05)*
+- **Demo:** en el ingreso y el registro, separado por una línea, "Probar sin registrarte" (`secondary`) con "Con datos inventados. Se borra en 24 horas.". Adentro, una franja bajo el encabezado dice el día y la hora en que se borra y ofrece "Crear mi cuenta", que sale de la demo. El menú y Preferencias no muestran su email, ni "Cerrar sesión en todos los dispositivos". *(sesión 05)*
+- **Ingreso y registro:** debajo del nombre, una línea dice qué es: "Cursos, alumnos y notas por núcleo, para profesoras de secundario." Sale también en las otras pantallas sin sesión que comparten ese marco. (**Propuesto**) *(sesión 05)*
 - **Notas (`GradeBadge`):** se distinguen sin color: aprobado con tilde y fondo; no aprobado con cruz y borde lleno; ausente "Aus." con borde punteado; sin nota, una rayita.
 - **Vacío, aviso y carga:** `EmptyState` dice qué falta y ofrece una acción; `Notice` (`floating` para avisos breves); `Skeleton` con la forma de lo que viene.
 - **Movimiento:** solo estado (120ms). La carpeta sube al pasar el mouse; con "reducir movimiento" no se anima.
