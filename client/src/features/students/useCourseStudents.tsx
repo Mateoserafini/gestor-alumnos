@@ -2,10 +2,11 @@ import type { Course } from '@gestora/shared/courses';
 import type { Student } from '@gestora/shared/students';
 import { Plus, UserPlus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { useLocation, useMatch, useNavigate } from 'react-router';
+import { useLocation, useMatch, useNavigate, useNavigationType } from 'react-router';
 import { errorMessage } from '../../core/api/errorMessage';
 import { Button } from '../../core/components/Button';
 import { ConfirmDialog } from '../../core/components/ConfirmDialog';
+import { DeleteDialog } from '../../core/components/DeleteDialog';
 import { EmptyState } from '../../core/components/EmptyState';
 import { Skeleton } from '../../core/components/Skeleton';
 import { useConfirmLeave } from '../../core/navigation/unsaved';
@@ -15,7 +16,7 @@ import { LoadError } from '../courses/states';
 import type { ShowNotice } from '../courses/useNotice';
 import { AddStudentPanel, FailedAdditions } from './AddStudentPanel';
 import { ArchivedStudents } from './ArchivedStudents';
-import { studentName, useSetStudentArchived, useStudents } from './queries';
+import { studentName, useDeleteForever, useSetStudentArchived, useStudents } from './queries';
 import { StudentPanel } from './StudentPanel';
 import { GradeLegend, StudentTable } from './StudentTable';
 import { useAddStudents } from './useAddStudents';
@@ -57,6 +58,13 @@ export function useCourseStudents({
   const adding = useAddStudents(courseId, addOpen);
   const setArchived = useSetStudentArchived();
   const [asking, setAsking] = useState<Student | null>(null);
+  const remove = useDeleteForever();
+  const [deleting, setDeleting] = useState<Student | null>(null);
+  // "Atrás" es salir de la pregunta; ya confirmada, se queda hasta saber cómo salió.
+  const navigationType = useNavigationType();
+  useEffect(() => {
+    if (navigationType === 'POP' && !remove.isPending) setDeleting(null);
+  }, [location.key]);
 
   const studentPath = (id: string) => `${coursePath}/students/${id}`;
   const goTo = (id: string) => void navigate(studentPath(id), { replace: true, state });
@@ -107,6 +115,13 @@ export function useCourseStudents({
     }
   }
 
+  async function deleteForever(student: Student) {
+    await remove.mutateAsync({ courseId, studentId: student.id });
+    setDeleting(null);
+    if (studentId === student.id) void navigate(coursePath, { replace: true });
+    notify(`Se eliminó a ${studentName(student)}.`);
+  }
+
   // Al cerrar el panel, el foco vuelve a la fila del último que vio.
   const last = useRef(studentId);
   useEffect(() => {
@@ -121,6 +136,7 @@ export function useCourseStudents({
     last.current = studentId;
   }, [studentId, addOpen]);
   useRescueFocus(students?.length);
+  useRescueFocus(archivedQuery.data?.length);
 
   const courseArchived = !!course && course.archivedAt !== null;
   const add = (
@@ -149,6 +165,7 @@ export function useCourseStudents({
       onArchive={setAsking}
       onRestore={(student) => void changeArchived(student, false)}
       onRestoreCourse={() => onRestoreCourse(course)}
+      onDelete={setDeleting}
       busy={setArchived.isPending || courseBusy}
     />
   ) : (
@@ -206,22 +223,38 @@ export function useCourseStudents({
         busy={setArchived.isPending}
         onSelect={select}
         onRestore={courseArchived ? undefined : (student) => void changeArchived(student, false)}
+        onDelete={setDeleting}
       />
     </>
   );
 
   const dialog = (
-    <ConfirmDialog
-      open={asking !== null}
-      title={`¿Archivar a ${asking ? studentName(asking) : 'este alumno'}?`}
-      description="No se pierde nada: sus datos y sus notas quedan guardados, y se puede restaurar cuando quieras desde Alumnos archivados, abajo de la lista."
-      confirmLabel="Archivar"
-      onCancel={() => setAsking(null)}
-      onConfirm={() => {
-        setAsking(null);
-        if (asking) void changeArchived(asking, true);
-      }}
-    />
+    <>
+      <ConfirmDialog
+        open={asking !== null}
+        title={`¿Archivar a ${asking ? studentName(asking) : 'este alumno'}?`}
+        description="No se pierde nada: sus datos y sus notas quedan guardados, y se puede restaurar cuando quieras desde Alumnos archivados, abajo de la lista. Desde ahí también se puede eliminar para siempre."
+        confirmLabel="Archivar"
+        onCancel={() => setAsking(null)}
+        onConfirm={() => {
+          setAsking(null);
+          if (asking) void changeArchived(asking, true);
+        }}
+      />
+      {deleting && course && (
+        <DeleteDialog
+          title={`¿Eliminar para siempre a ${studentName(deleting)}?`}
+          what="el apellido"
+          expected={deleting.lastName}
+          onCancel={() => setDeleting(null)}
+          onDelete={() => deleteForever(deleting)}
+        >
+          <p>
+            Se borran su nombre, todas sus notas y sus observaciones de {courseName(course)}.
+          </p>
+        </DeleteDialog>
+      )}
+    </>
   );
 
   return {

@@ -113,3 +113,51 @@ test('crear, editar, archivar y restaurar un curso, sin que otra profesora lo ve
   ).toBeVisible();
   await context.close();
 });
+
+test('archivar un curso, fallar el año y eliminarlo para siempre', async ({ page }, testInfo) => {
+  await register(page, `eliminar-curso-${testInfo.project.name}-${Date.now()}@example.com`);
+  await page.getByRole('button', { name: 'Crear curso' }).click();
+  await panel(page).getByLabel('Colegio').fill('Colegio del Aromo');
+  await panel(page).getByLabel('Materia').fill('Matemática');
+  await panel(page).getByLabel('Año y división').fill('3° B');
+  await panel(page).getByLabel('Año y división').press('Enter');
+  await card(page).click();
+  const courseUrl = page.url();
+  await page.getByRole('button', { name: 'Agregar alumno' }).click();
+  const add = page.getByRole('dialog', { name: 'Agregar alumno' });
+  await add.getByLabel('Nombre').fill('Ana');
+  await add.getByLabel('Apellido').fill('Acosta');
+  await add.getByLabel('Apellido').press('Enter');
+  await expect(add.getByText('Agregaste a Acosta, Ana.')).toBeVisible();
+  await add.getByRole('button', { name: 'Listo' }).click();
+
+  // Activo: no se puede eliminar.
+  await expect(page.getByRole('button', { name: /Eliminar/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Archivar', exact: true }).click();
+  const archive = page.getByRole('dialog', { name: '¿Archivar 3° B Matemática?' });
+  await expect(archive).toContainText('se puede eliminar para siempre');
+  await archive.getByRole('button', { name: 'Archivar' }).click();
+  await expect(page.getByText(/Este curso está archivado/)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Eliminar para siempre' }).click();
+  const ask = page.getByRole('dialog', { name: '¿Eliminar para siempre 3° B Matemática?' });
+  await expect(ask).toContainText('su único alumno');
+  const field = ask.getByRole('textbox');
+  const confirm = ask.getByRole('button', { name: 'Eliminar para siempre' });
+  await expect(field).toBeFocused();
+  await field.fill('3° C');
+  await field.press('Enter');
+  await expect(confirm).toBeDisabled();
+  await noHorizontalScroll(page);
+  await field.fill('3° b');
+  await field.press('Enter');
+
+  await expect(page).toHaveURL(/\/archived$/);
+  await expect(page.getByText('Se eliminó 3° B Matemática.')).toBeVisible();
+  await expect(page.getByText('No tenés cursos archivados')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('No tenés cursos archivados')).toBeVisible();
+  await expect(page.getByText('Se eliminó 3° B Matemática.')).toHaveCount(0);
+  await page.goto(courseUrl);
+  await expect(page.getByRole('heading', { name: 'No encontramos ese curso' })).toBeVisible();
+});

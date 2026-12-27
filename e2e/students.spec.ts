@@ -434,3 +434,74 @@ test('las observaciones de un alumno: escribir, recargar, editar y borrar', asyn
   await page.reload();
   await expect(box).toHaveValue('');
 });
+
+test('archivar a un alumno, fallar el apellido y eliminarlo para siempre', async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(60_000);
+  await register(page, `eliminar-alumno-${testInfo.project.name}-${Date.now()}@example.com`);
+  await createCourse(page);
+  const courseUrl = page.url();
+  await page.getByRole('button', { name: 'Agregar alumno' }).click();
+  const add = panel(page, 'Agregar alumno');
+  for (const [first, last] of [
+    ['Ana', 'Acosta'],
+    ['Bruno', 'Benítez'],
+  ] as const) {
+    await add.getByLabel('Nombre').fill(first);
+    await add.getByLabel('Apellido').fill(last);
+    await add.getByLabel('Apellido').press('Enter');
+    await expect(add.getByText(`Agregaste a ${last}, ${first}.`)).toBeVisible();
+  }
+  await add.getByRole('button', { name: 'Listo' }).click();
+
+  await table(page).getByRole('button', { name: 'Benítez, Bruno' }).click();
+  const studentUrl = page.url();
+  const bruno = panel(page, 'Benítez, Bruno');
+  await cell(page, 1, 'evaluación').selectOption('8');
+  await expect(bruno.getByText('Las notas se guardan solas.')).toBeVisible();
+  // Activo: no se puede eliminar.
+  await expect(page.getByRole('button', { name: /Eliminar para siempre/ })).toHaveCount(0);
+  await bruno.getByRole('button', { name: 'Archivar alumno' }).click();
+  const archive = panel(page, '¿Archivar a Benítez, Bruno?');
+  await expect(archive).toContainText('se puede eliminar para siempre');
+  await archive.getByRole('button', { name: 'Archivar' }).click();
+  await expect(row(page, 'Benítez, Bruno')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Alumnos archivados (1)' }).click();
+  const trigger = page.getByRole('button', { name: 'Eliminar para siempre a Benítez, Bruno' });
+  const ask = panel(page, '¿Eliminar para siempre a Benítez, Bruno?');
+  const field = ask.getByRole('textbox');
+  const confirm = ask.getByRole('button', { name: 'Eliminar para siempre' });
+  await trigger.click();
+  await expect(field).toBeFocused();
+  await expect(confirm).toBeDisabled();
+  await noHorizontalScroll(page);
+
+  // Escape y un clic afuera cancelan.
+  await page.keyboard.press('Escape');
+  await expect(ask).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await page.mouse.click(5, 5);
+  await expect(ask).toBeHidden();
+
+  // Con otro apellido no se puede, tampoco con Enter.
+  await trigger.click();
+  await field.fill('Acosta');
+  await field.press('Enter');
+  await expect(confirm).toBeDisabled();
+  await expect(ask).toBeVisible();
+  await field.fill(' benitez ');
+  await confirm.click();
+  await expect(page.getByText('Se eliminó a Benítez, Bruno.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Alumnos archivados/ })).toHaveCount(0);
+
+  await page.reload();
+  await expect(row(page, 'Acosta, Ana')).toBeVisible();
+  await expect(page.getByText('Benítez')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Alumnos archivados/ })).toHaveCount(0);
+  await page.goto(studentUrl);
+  await expect(page.getByText('No encontramos ese alumno en este curso.')).toBeVisible();
+  expect(page.url()).not.toBe(courseUrl);
+});

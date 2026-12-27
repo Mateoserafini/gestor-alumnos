@@ -1,7 +1,7 @@
 import { gradeResponseSchema, type Attempt, type NucleusGrades } from '@gestora/shared/grades';
 import type { Student } from '@gestora/shared/students';
 import type { QueryClient } from '@tanstack/react-query';
-import type { ApiClient } from '../../core/api/client';
+import { ApiRequestError, type ApiClient } from '../../core/api/client';
 import { errorMessage } from '../../core/api/errorMessage';
 import { courseKeys } from '../../core/api/query';
 
@@ -23,6 +23,8 @@ export type Save = CellRef & {
   /** `waiting`: un 1 que todavía no se mandó, por si es un 10. */
   status: 'waiting' | 'saving' | 'saved' | 'failed';
   error?: string;
+  /** Falló porque el alumno ya no existe: reintentar no sirve. */
+  gone?: boolean;
 };
 
 export const cellKey = ({ studentId, nucleus, attempt }: CellRef) =>
@@ -136,7 +138,8 @@ export function createGradeStore(api: ApiClient, queryClient: QueryClient) {
         }, SAVED_MS);
       } catch (error) {
         if (saves.get(key) === save) {
-          put(key, { ...save, status: 'failed', error: errorMessage(error) });
+          const gone = error instanceof ApiRequestError && error.status === 404;
+          put(key, { ...save, status: 'failed', error: errorMessage(error), gone });
         }
         // El pedido pudo haber llegado, o el curso o el alumno estar archivado: se relee.
         void queryClient.invalidateQueries({ queryKey: courseKeys.all });
@@ -202,6 +205,12 @@ export function createGradeStore(api: ApiClient, queryClient: QueryClient) {
     /** Vuelve a lo que tiene el server. */
     discard(key: string) {
       if (saves.get(key)?.status === 'failed') put(key, null);
+    },
+    /** Suelta, sin mandar, lo pendiente de lo que se eliminó. */
+    forget(deleted: (ref: CellRef) => boolean) {
+      for (const [key, { ref }] of held) if (deleted(ref)) release(key);
+      saves = new Map([...saves].filter(([, save]) => !deleted(save)));
+      publish();
     },
   };
 }

@@ -146,6 +146,10 @@ function setup({
     route(`${COURSE_PATH}/students?archived=true`, () => list(true));
     for (const student of students) {
       route(`/students/${student.id}`, (init) => {
+        if (init.method === 'DELETE') {
+          students.splice(students.indexOf(student), 1);
+          return json(204);
+        }
         if (init.method === 'PATCH') Object.assign(student, sentBody(init));
         return one(student);
       });
@@ -1479,4 +1483,206 @@ describe('observaciones', () => {
     setup({ students: [ana({ archived: true, observations: '' })], path: studentPath(ANA) });
     expect(await screen.findByText('Sin observaciones.')).toBeInTheDocument();
   });
+});
+
+describe('eliminar un alumno para siempre', () => {
+  const WHO = 'a Acosta, Ana';
+  const ask = () => screen.queryByRole('dialog', { name: `¿Eliminar para siempre ${WHO}?` });
+  const confirm = () => within(ask()!).getByRole('button', { name: 'Eliminar para siempre' });
+  const typeName = (value: string) =>
+    fireEvent.change(within(ask()!).getByRole('textbox'), { target: { value } });
+  const archivedAna = () => ({ ...row(ANA, 'Ana', 'Acosta', { '1/exam': 8 }), archived: true });
+  const bruno = () => row(BRUNO, 'Bruno', 'Benítez');
+
+  async function openList(changes: Partial<Course> = {}) {
+    const app = setup({ students: [archivedAna(), bruno()], courseChanges: changes });
+    await app.user.click(await screen.findByRole('button', { name: 'Alumnos archivados (1)' }));
+    return app;
+  }
+  const fromList = () =>
+    screen.getByRole('button', { name: `Eliminar para siempre ${WHO}` });
+
+  it('no aparece en la lista activa ni en el panel de un alumno activo', async () => {
+    const { user } = await openList();
+    // Solo el de la lista de archivados.
+    expect(screen.getAllByRole('button', { name: /Eliminar para siempre/ })).toHaveLength(1);
+    expect(table().textContent).not.toContain('Eliminar');
+    await user.click(screen.getByRole('button', { name: 'Benítez, Bruno' }));
+    await findPanel(/Benítez/);
+    expect(within(panel(/Benítez/)).queryByRole('button', { name: /Eliminar/ })).toBeNull();
+  });
+
+  it('desde la lista: dice qué se pierde, pide el apellido y recién entonces elimina', async () => {
+    const { user, writes, students } = await openList();
+    await user.click(fromList());
+    expect(ask()).toHaveAccessibleDescription(
+      'Se borran su nombre, todas sus notas y sus observaciones de 3° B Matemática. No se puede deshacer.',
+    );
+    expect(within(ask()!).getByRole('textbox')).toHaveFocus();
+    typeName('Benítez');
+    expect(confirm()).toBeDisabled();
+    await user.type(within(ask()!).getByRole('textbox'), '{Enter}');
+    expect(writes(`/students/${ANA}`)).toEqual([]);
+
+    typeName(' ACOSTA ');
+    await user.click(confirm());
+    expect(await screen.findByText('Se eliminó a Acosta, Ana.')).toBeInTheDocument();
+    expect(writes(`/students/${ANA}`)).toEqual(['DELETE']);
+    expect(ask()).toBeNull();
+    expect(screen.queryByRole('button', { name: /Alumnos archivados/ })).toBeNull();
+    expect(screen.queryByText(/Acosta, Ana(?!\.)/)).toBeNull();
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus());
+    expect(students.map((student) => student.id)).toEqual([BRUNO]);
+  });
+
+  it('desde su panel, que se cierra', async () => {
+    const { user, writes } = setup({
+      students: [archivedAna(), bruno()],
+      entries: [COURSE_PATH, studentPath(ANA)],
+    });
+    await findPanel();
+    await user.click(within(panel()).getByRole('button', { name: 'Eliminar para siempre' }));
+    typeName('acosta');
+    await user.click(confirm());
+    expect(await screen.findByText('Se eliminó a Acosta, Ana.')).toBeInTheDocument();
+    expect(writes(`/students/${ANA}`)).toEqual(['DELETE']);
+    expect(location()).toBe(COURSE_PATH);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByText(/No encontramos ese alumno/)).toBeNull();
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus());
+  });
+
+  it('si falla, lo dice y no saca nada de la pantalla', async () => {
+    const { user, control, students } = await openList();
+    control.intercept = (_path, init) => (init.method === 'DELETE' ? offline() : undefined);
+    await user.click(fromList());
+    typeName('Acosta');
+    await user.click(confirm());
+    expect(await within(ask()!).findByRole('alert')).toHaveTextContent('El servidor no responde.');
+    expect(screen.getByRole('button', { name: 'Restaurar a Acosta, Ana' })).toBeInTheDocument();
+    expect(screen.queryByText('Se eliminó a Acosta, Ana.')).toBeNull();
+    expect(students).toHaveLength(2);
+    await user.click(within(ask()!).getByRole('button', { name: 'Cancelar' }));
+    expect(fromList()).toHaveFocus();
+  });
+
+  it('si se eliminó pero no se puede releer, igual sale de la pantalla', async () => {
+    const { user, control } = await openList();
+    await user.click(fromList());
+    control.intercept = (_path, init) => (init.method === 'DELETE' ? undefined : offline());
+    typeName('Acosta');
+    await user.click(confirm());
+    expect(await screen.findByText('Se eliminó a Acosta, Ana.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Acosta/ })).toBeNull();
+  });
+
+  it('atrás del navegador cierra la confirmación sin eliminar', async () => {
+    const { user, writes } = setup({
+      students: [archivedAna(), bruno()],
+      entries: [COURSE_PATH, studentPath(ANA)],
+    });
+    await findPanel();
+    await user.click(within(panel()).getByRole('button', { name: 'Eliminar para siempre' }));
+    typeName('Acosta');
+    fireEvent.click(back());
+    await waitFor(() => expect(location()).toBe(COURSE_PATH));
+    expect(ask()).toBeNull();
+    expect(writes(`/students/${ANA}`)).toEqual([]);
+  });
+
+  it('con el pedido en camino, "atrás" no la cierra: si falla, se entera', async () => {
+    const { user, control } = setup({
+      students: [archivedAna(), bruno()],
+      entries: [COURSE_PATH, studentPath(ANA)],
+    });
+    await findPanel();
+    await user.click(within(panel()).getByRole('button', { name: 'Eliminar para siempre' }));
+    typeName('Acosta');
+    const slow = deferred<Response>();
+    control.intercept = (_path, init) => (init.method === 'DELETE' ? slow.promise : undefined);
+    await user.click(confirm());
+    fireEvent.click(back());
+    await waitFor(() => expect(location()).toBe(COURSE_PATH));
+    await act(async () => slow.resolve(offline()));
+    expect(await within(ask()!).findByRole('alert')).toHaveTextContent('El servidor no responde.');
+  });
+
+  it.each([
+    ['archivado', true],
+    ['activo', false],
+  ])('en un curso archivado, un alumno %s', async (_case, isArchived) => {
+    setup({
+      students: [{ ...row(ANA, 'Ana', 'Acosta'), archived: isArchived }],
+      courseChanges: { archivedAt: '2027-03-01T10:00:00.000Z' },
+      path: studentPath(ANA),
+    });
+    await findPanel();
+    if (isArchived) {
+      expect(within(panel()).getByRole('button', { name: 'Eliminar para siempre' })).toBeEnabled();
+    } else {
+      // El del curso, arriba, sí está: acá se mira el del alumno.
+      expect(within(panel()).queryByRole('button', { name: /Eliminar/ })).toBeNull();
+    }
+  });
+
+  it('otra pestaña que vuelve a la ventana deja de verlo', async () => {
+    const { students } = await openList();
+    students.splice(0, 1);
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Acosta/ })).toBeNull());
+  });
+
+  it('una nota que falló para un alumno ya eliminado se puede descartar del aviso', async () => {
+    const { user, control } = setup({ path: studentPath(ANA) });
+    await findPanel();
+    control.intercept = (route) =>
+      route === gradePath(ANA) ? failure(404, 'NOT_FOUND', 'Recurso no encontrado.') : undefined;
+    await user.click(cell(EXAM));
+    await user.keyboard('9');
+    await within(panel()).findByRole('alert');
+    await user.click(screen.getByRole('button', { name: 'Cerrar' }));
+    const banner = screen.getByRole('alert');
+    await user.click(within(banner).getByRole('button', { name: 'Descartar' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(unload()).toBe(false);
+  });
+
+  it('el aviso de otro fallo no ofrece descartar', async () => {
+    const { user, control } = setup({ path: studentPath(ANA) });
+    await findPanel();
+    control.intercept = (route) => (route === gradePath(ANA) ? offline() : undefined);
+    await user.click(cell(EXAM));
+    await user.keyboard('9');
+    await within(panel()).findByRole('alert');
+    await user.click(screen.getByRole('button', { name: 'Cerrar' }));
+    expect(within(screen.getByRole('alert')).queryByRole('button', { name: 'Descartar' })).toBeNull();
+  });
+});
+
+describe('archivar, con lo que dice y lo que falta guardar', () => {
+  it('el texto dice que desde Archivados se puede eliminar para siempre', async () => {
+    const { user } = setup({ path: studentPath(ANA) });
+    await findPanel();
+    await user.click(within(panel()).getByRole('button', { name: 'Archivar alumno' }));
+    expect(screen.getByRole('dialog', { name: /¿Archivar/ })).toHaveAccessibleDescription(
+      /Desde ahí también se puede eliminar para siempre\./,
+    );
+  });
+
+  it.each(['Nombre', 'Apellido'])(
+    'con el %s cambiado sin guardar no se archiva al alumno',
+    async (label) => {
+      const { user } = setup({ path: studentPath(ANA) });
+      await findPanel();
+      const input = within(panel()).getByLabelText(label, { selector: 'input' });
+      const archive = () => within(panel()).getByRole('button', { name: 'Archivar alumno' });
+      await user.type(input, 'x');
+      expect(archive()).toBeDisabled();
+      expect(archive()).toHaveAccessibleDescription(
+        'Para archivar, primero guardá o cancelá los cambios del nombre.',
+      );
+      await user.click(within(panel()).getByRole('button', { name: 'Cancelar' }));
+      expect(archive()).toBeEnabled();
+    },
+  );
 });

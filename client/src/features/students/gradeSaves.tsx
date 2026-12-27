@@ -43,6 +43,14 @@ function FailedBanner() {
           <Button variant="secondary" onClick={() => failed.forEach((save) => store.retry(save.key))}>
             Reintentar
           </Button>
+          {failed.some((save) => save.gone) && (
+            <Button
+              variant="quiet"
+              onClick={() => failed.forEach((save) => save.gone && store.discard(save.key))}
+            >
+              Descartar
+            </Button>
+          )}
           <Link
             to={`/courses/${first.courseId}/students/${first.studentId}`}
             className="inline-flex min-h-11 items-center rounded-field px-3 text-ink underline"

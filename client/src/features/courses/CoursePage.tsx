@@ -1,6 +1,6 @@
 import type { Course } from '@gestora/shared/courses';
-import { Archive, ArchiveRestore, FolderSearch, Pencil } from 'lucide-react';
-import { Link, useParams } from 'react-router';
+import { Archive, ArchiveRestore, FolderSearch, Pencil, Trash2 } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router';
 import { ApiRequestError } from '../../core/api/client';
 import { Button } from '../../core/components/Button';
 import { EmptyState } from '../../core/components/EmptyState';
@@ -17,6 +17,7 @@ import { useCourse } from './queries';
 import { LoadError } from './states';
 import { useArchive } from './useArchive';
 import { useCourseForm } from './useCourseForm';
+import { useDeleteCourse } from './useDeleteCourse';
 import { useNotice } from './useNotice';
 import { useRescueFocus } from '../../core/navigation/useRescueFocus';
 import { useTitle } from '../../core/navigation/useTitle';
@@ -38,6 +39,10 @@ function CourseScreen({ courseId }: { courseId: string }) {
   const { notify, dismiss, notice } = useNotice();
   const form = useCourseForm((message) => notify(message), dismiss);
   const archive = useArchive(notify);
+  const navigate = useNavigate();
+  const remove = useDeleteCourse((deleted) =>
+    navigate('/archived', { replace: true, state: { deleted } }),
+  );
   const students = useCourseStudents({
     courseId,
     course,
@@ -149,6 +154,15 @@ function CourseScreen({ courseId }: { courseId: string }) {
             >
               Restaurar
             </Button>
+            <Button
+              variant="quiet"
+              icon={Trash2}
+              className="text-fail!"
+              disabled={archive.pending}
+              onClick={() => students.closeThen(() => remove.ask(course))}
+            >
+              Eliminar para siempre
+            </Button>
           </div>
         )}
 
@@ -156,6 +170,7 @@ function CourseScreen({ courseId }: { courseId: string }) {
       </WithSidePanel>
       {students.dialog}
       {archive.dialog}
+      {remove.dialog}
       {notice}
     </>
   );

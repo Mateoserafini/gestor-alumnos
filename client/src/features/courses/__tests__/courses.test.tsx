@@ -504,3 +504,138 @@ describe('direcciones y títulos', () => {
     await waitFor(() => expect(document.title).toBe('3° B Matemática - Gestora de Alumnos'));
   });
 });
+
+describe('eliminar un curso para siempre', () => {
+  const ask = () =>
+    screen.queryByRole('dialog', { name: '¿Eliminar para siempre 3° B Matemática?' });
+  const confirm = () => within(ask()!).getByRole('button', { name: 'Eliminar para siempre' });
+  const typeCourse = (value: string) =>
+    fireEvent.change(within(ask()!).getByRole('textbox'), { target: { value } });
+  const student = (n: number, archivedAt: string | null = null) => ({
+    id: `5b1e7a10-2222-4aaa-8bbb-00000000000${n}`,
+    courseId: ID,
+    firstName: 'Inventado',
+    lastName: `Prueba ${n}`,
+    archivedAt,
+    nuclei: [],
+  });
+  const roster = (...students: object[]) => () => json(200, { data: { students } });
+
+  /** Dos activos y uno archivado, en un curso archivado. */
+  function archivedCourse(path = '/archived', routes: Parameters<typeof fakeApi>[0] = {}) {
+    let deleted = false;
+    const app = setup(
+      {
+        '/courses?archived=true': () => (deleted ? list() : list(archived)),
+        [`/courses/${ID}`]: (init) => {
+          if (init.method !== 'DELETE') return one(archived);
+          deleted = true;
+          return json(204);
+        },
+        [`/courses/${ID}/students`]: roster(student(1), student(2)),
+        [`/courses/${ID}/students?archived=true`]: roster(student(3, '2027-03-01T10:00:00.000Z')),
+        ...routes,
+      },
+      path,
+    );
+    return app;
+  }
+  const fromCard = () =>
+    screen.findByRole('button', { name: 'Eliminar para siempre 3° B Matemática' });
+  const description =
+    'Se borran el curso de Colegio del Aromo y sus 3 alumnos, contando los archivados, con todas sus notas y observaciones. No se puede deshacer.';
+
+  it('no aparece en el panel de cursos ni en un curso activo', async () => {
+    const { user } = setup({
+      [`/courses/${ID}/students`]: roster(),
+      [`/courses/${ID}/students?archived=true`]: roster(),
+    });
+    await user.click(await screen.findByRole('button', { name: 'Acciones de 3° B Matemática' }));
+    expect(screen.queryByRole('button', { name: /Eliminar/ })).toBeNull();
+    await user.click(screen.getByRole('link', { name: /3° B/ }));
+    await screen.findByRole('heading', { name: '3° B Matemática' });
+    expect(screen.queryByRole('button', { name: /Eliminar/ })).toBeNull();
+  });
+
+  it('desde Cursos archivados: cuenta a todos sus alumnos, pide año y división y elimina', async () => {
+    const { user, sent } = archivedCourse();
+    await user.click(await fromCard());
+    await waitFor(() => expect(ask()).toHaveAccessibleDescription(description));
+    expect(within(ask()!).getByRole('textbox')).toHaveAccessibleName(
+      'Para confirmar, escribí el año y división: 3° B',
+    );
+    expect(within(ask()!).getByRole('textbox')).toHaveFocus();
+    typeCourse('3° C');
+    expect(confirm()).toBeDisabled();
+    await user.type(within(ask()!).getByRole('textbox'), '{Enter}');
+    expect(sent(`/courses/${ID}`, 'DELETE')).toHaveLength(0);
+
+    typeCourse(' 3° b ');
+    await user.click(confirm());
+    expect(await screen.findByText('Se eliminó 3° B Matemática.')).toBeInTheDocument();
+    expect(sent(`/courses/${ID}`, 'DELETE')).toHaveLength(1);
+    expect(screen.queryByRole('link', { name: /3° B/ })).toBeNull();
+    expect(screen.getByText('No tenés cursos archivados')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus());
+  });
+
+  it('desde el curso archivado: vuelve a Cursos archivados y lo avisa', async () => {
+    const { user } = archivedCourse(`/courses/${ID}`);
+    await user.click(await screen.findByRole('button', { name: 'Eliminar para siempre' }));
+    await waitFor(() => expect(ask()).toHaveAccessibleDescription(description));
+    typeCourse('3° B');
+    await user.click(confirm());
+    expect(await screen.findByText('Se eliminó 3° B Matemática.')).toBeInTheDocument();
+    expect(location()).toBe('/archived');
+    expect(await screen.findByText('No tenés cursos archivados')).toBeInTheDocument();
+    expect(screen.queryByText('No encontramos ese curso')).toBeNull();
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus());
+  });
+
+  it.each([
+    [[], 'Se borran el curso de Colegio del Aromo, que no tiene alumnos.'],
+    [[student(1)], 'Se borran el curso de Colegio del Aromo y su único alumno, contando los archivados, con todas sus notas y observaciones.'],
+  ])('dice cuántos alumnos se pierden (%#)', async (students, text) => {
+    const { user } = archivedCourse('/archived', {
+      [`/courses/${ID}/students`]: roster(...students),
+      [`/courses/${ID}/students?archived=true`]: roster(),
+    });
+    await user.click(await fromCard());
+    await waitFor(() =>
+      expect(ask()).toHaveAccessibleDescription(`${text} No se puede deshacer.`),
+    );
+  });
+
+  it('sin poder contar los alumnos no se puede, y deja reintentar', async () => {
+    const { user, handlers } = archivedCourse();
+    const good = handlers[`/courses/${ID}/students`]!;
+    handlers[`/courses/${ID}/students`] = () => failure(503, 'UNAVAILABLE', 'El servidor no responde.');
+    await user.click(await fromCard());
+    expect(await within(ask()!).findByRole('alert')).toHaveTextContent('El servidor no responde.');
+    typeCourse('3° B');
+    expect(confirm()).toBeDisabled();
+    handlers[`/courses/${ID}/students`] = good;
+    await user.click(within(ask()!).getByRole('button', { name: 'Reintentar' }));
+    await waitFor(() => expect(confirm()).toBeEnabled());
+  });
+
+  it('si no se puede eliminar, lo dice y el curso sigue', async () => {
+    const { user, handlers } = archivedCourse();
+    handlers[`/courses/${ID}`] = () => failure(503, 'UNAVAILABLE', 'El servidor no responde.');
+    await user.click(await fromCard());
+    await waitFor(() => expect(ask()).toHaveAccessibleDescription(description));
+    typeCourse('3° B');
+    await user.click(confirm());
+    expect(await within(ask()!).findByRole('alert')).toHaveTextContent('El servidor no responde.');
+    expect(card(/3° B/)).toBeInTheDocument();
+    expect(screen.queryByText('Se eliminó 3° B Matemática.')).toBeNull();
+  });
+
+  it('archivar avisa que después se puede eliminar para siempre', async () => {
+    const { user } = setup();
+    await openActions(user, 'Archivar');
+    expect(confirmation()).toHaveAccessibleDescription(
+      /Desde ahí también se puede eliminar para siempre\./,
+    );
+  });
+});

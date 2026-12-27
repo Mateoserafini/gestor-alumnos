@@ -6,8 +6,10 @@ import {
   type UpdateStudentInput,
 } from '@gestora/shared/students';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { z } from 'zod';
 import { courseKeys } from '../../core/api/query';
 import { useAuth } from '../auth/AuthProvider';
+import { useGradeStore } from './gradeSaves';
 
 export const studentName = ({ lastName, firstName }: Pick<Student, 'lastName' | 'firstName'>) =>
   `${lastName}, ${firstName}`;
@@ -63,6 +65,32 @@ export function useUpdateStudent() {
     const queryKey = studentKey(data.student.courseId, id);
     await queryClient.cancelQueries({ queryKey });
     queryClient.setQueryData(queryKey, data.student);
+  });
+}
+
+/**
+ * Borra para siempre un curso o un alumno ya archivado. Lo borrado sale enseguida de la lista y de
+ * lo que esperaba guardarse, sin depender de poder releer; y no se espera la relectura, así la
+ * pantalla se va de ahí antes de que conteste que no existe.
+ */
+export function useDeleteForever() {
+  const { client: api } = useAuth();
+  const queryClient = useQueryClient();
+  const store = useGradeStore();
+  return useMutation({
+    mutationFn: async (target: { courseId: string; studentId?: string }) => {
+      const { courseId, studentId } = target;
+      const path = studentId ? studentPath(studentId) : `/courses/${encodeURIComponent(courseId)}`;
+      await api.request(path, z.undefined(), { method: 'DELETE' });
+      queryClient.setQueriesData<{ id: string }[]>(
+        { queryKey: studentId ? courseKeys.students(courseId) : courseKeys.list(true) },
+        (items) => items?.filter((item) => item.id !== (studentId ?? courseId)),
+      );
+      store.forget((save) =>
+        studentId ? save.studentId === studentId : save.courseId === courseId,
+      );
+    },
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: courseKeys.all }),
   });
 }
 

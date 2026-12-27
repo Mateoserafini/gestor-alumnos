@@ -1,5 +1,6 @@
 import { fieldIssueSchema } from '@gestora/shared/api';
 import { createStudentInputSchema } from '@gestora/shared/students';
+import { sameText } from '../../core/text/sameText';
 
 export type NameErrors = { firstName?: string; lastName?: string };
 
@@ -19,12 +20,7 @@ export function fieldErrors(issues: unknown[]): NameErrors {
 export const focusInvalid = (form: HTMLFormElement) =>
   form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
 
-// Sin distinguir mayúsculas, tildes ni espacios de más.
-const collator = new Intl.Collator('es', { sensitivity: 'base' });
-const clean = (text: string) => text.trim().replace(/\s+/g, ' ');
-
 type Name = { firstName: string; lastName: string };
 
 export const sameName = (a: Name, b: Name) =>
-  collator.compare(clean(a.firstName), clean(b.firstName)) === 0 &&
-  collator.compare(clean(a.lastName), clean(b.lastName)) === 0;
+  sameText(a.firstName, b.firstName) && sameText(a.lastName, b.lastName);

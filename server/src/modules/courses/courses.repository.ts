@@ -100,6 +100,11 @@ export async function hasGradesAbove(
   return rows.length > 0;
 }
 
+/** Sus alumnos y las notas de cada uno se van en cascada. */
+export async function deleteCourse(db: Executor, courseId: string): Promise<void> {
+  await db.delete(courses).where(eq(courses.id, courseId));
+}
+
 /** No hace nada si ya estaba archivado. */
 export async function setArchived(db: Executor, userId: string, courseId: string): Promise<void> {
   const now = new Date();

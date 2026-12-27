@@ -5,6 +5,8 @@ const VARIANTS = {
   primary: 'bg-accent text-accent-ink hovered:bg-accent-hover',
   secondary: 'border border-edge bg-sheet text-ink hovered:bg-paper-3',
   quiet: 'text-ink hovered:bg-paper-3',
+  /** Solo para confirmar lo que no se puede deshacer. */
+  danger: 'bg-fail text-sheet hovered:brightness-92',
 };
 
 type ButtonProps = ComponentProps<'button'> & {

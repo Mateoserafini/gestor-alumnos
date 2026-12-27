@@ -1,4 +1,6 @@
-import { Archive, ArchiveRestore } from 'lucide-react';
+import { Archive, ArchiveRestore, Trash2 } from 'lucide-react';
+import { useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import { Button } from '../../core/components/Button';
 import { CourseCard } from '../../core/components/CourseCard';
 import { EmptyState } from '../../core/components/EmptyState';
@@ -8,8 +10,9 @@ import { folderProps } from './folderProps';
 import { useCourses } from './queries';
 import { COURSE_GRID, CoursesLoading, LoadError } from './states';
 import { useArchive } from './useArchive';
+import { useDeleteCourse } from './useDeleteCourse';
 import { useNotice } from './useNotice';
-import { useRescueFocus } from '../../core/navigation/useRescueFocus';
+import { rescueFocus, useRescueFocus } from '../../core/navigation/useRescueFocus';
 import { useTitle } from '../../core/navigation/useTitle';
 
 export function ArchivedPage() {
@@ -17,8 +20,20 @@ export function ArchivedPage() {
   const { data: courses, error, refetch } = useCourses({ archived: true });
   const { notify, notice } = useNotice();
   const archive = useArchive(notify);
-  // Al restaurar, la carpeta que tenía el foco se va.
+  const remove = useDeleteCourse(notify);
+  // Al restaurar o eliminar, la carpeta que tenía el foco se va.
   useRescueFocus(courses?.length);
+
+  // Se eliminó desde la pantalla del curso, que ya no existe: se avisa acá, una sola vez.
+  const { state } = useLocation();
+  const navigate = useNavigate();
+  const deleted = (state as { deleted?: string } | null)?.deleted;
+  useEffect(() => {
+    if (!deleted) return;
+    notify(deleted);
+    rescueFocus();
+    void navigate('.', { replace: true });
+  }, [deleted]);
 
   return (
     <>
@@ -48,10 +63,21 @@ export function ArchivedPage() {
               >
                 Restaurar
               </Button>
+              <Button
+                aria-label={`Eliminar para siempre ${courseName(course)}`}
+                variant="quiet"
+                icon={Trash2}
+                className="text-fail!"
+                disabled={archive.pending}
+                onClick={() => remove.ask(course)}
+              >
+                Eliminar para siempre
+              </Button>
             </li>
           ))}
         </ul>
       )}
+      {remove.dialog}
       {notice}
     </>
   );

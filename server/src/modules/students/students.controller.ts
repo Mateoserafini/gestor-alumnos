@@ -6,6 +6,7 @@ import {
   studentsResponseSchema,
   updateStudentInputSchema,
 } from '@gestora/shared/students';
+import { z } from 'zod';
 import { endpoint } from '../../core/http/endpoint';
 import { getUserId } from '../../core/middleware/require-auth';
 import { idParam } from '../../core/middleware/validate';
@@ -52,6 +53,11 @@ export const archive = endpoint(
   async ({ req, params }) => ({
     data: { student: await service.archiveStudent(getUserId(req), params.studentId) },
   }),
+);
+
+export const remove = endpoint(
+  { params, response: z.void(), status: () => 204 },
+  ({ req, params }) => service.deleteStudent(getUserId(req), params.studentId),
 );
 
 export const restore = endpoint(

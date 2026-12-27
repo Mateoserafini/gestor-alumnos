@@ -219,9 +219,12 @@ describe('matriz de acceso entre dos profesoras', () => {
     async (_name, route) => {
       const own = await teacherData();
       const resource = resourceOf(route);
+      // Eliminar para siempre: 204 lo archivado, 409 lo que no.
+      const forever = ['delete /api/v1/courses/:courseId', 'delete /api/v1/students/:studentId'];
+      const expected = forever.includes(nameOf(route)) ? [204, 409] : [200, 201, 409];
       for (const id of Object.values(own.ids[resource])) {
         const res = await send(own.token, route, { [resource]: id, nucleus: '1', attempt: 'exam' });
-        expect([200, 201, 409], `${id} ${res.text}`).toContain(res.status);
+        expect(expected, `${id} ${res.text}`).toContain(res.status);
       }
     },
   );

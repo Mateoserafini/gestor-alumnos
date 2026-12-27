@@ -32,7 +32,7 @@ export function useArchive(notify: ShowNotice) {
       <ConfirmDialog
         open={asking !== null}
         title={`¿Archivar ${asking ? courseName(asking) : 'el curso'}?`}
-        description="No se pierde nada: el curso, sus alumnos y sus notas quedan guardados, y lo podés restaurar cuando quieras desde Cursos archivados."
+        description="No se pierde nada: el curso, sus alumnos y sus notas quedan guardados, y lo podés restaurar cuando quieras desde Cursos archivados. Desde ahí también se puede eliminar para siempre."
         confirmLabel="Archivar"
         onCancel={() => setAsking(null)}
         onConfirm={() => {

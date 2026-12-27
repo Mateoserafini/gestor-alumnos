@@ -1,5 +1,5 @@
 import { createStudentInputSchema, type Student } from '@gestora/shared/students';
-import { Archive, ArchiveRestore, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Archive, ArchiveRestore, ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { Link } from 'react-router';
@@ -18,7 +18,15 @@ import { studentName, useUpdateStudent } from './queries';
 import { fieldErrors, focusInvalid, type NameErrors } from './names';
 
 /** El nombre se guarda con "Guardar": a medio escribir no se manda nada. */
-function NameForm({ student, onSaved }: { student: Student; onSaved: () => void }) {
+function NameForm({
+  student,
+  onUnsaved,
+  onSaved,
+}: {
+  student: Student;
+  onUnsaved: (unsaved: boolean) => void;
+  onSaved: () => void;
+}) {
   const [draft, setDraft] = useState<{ firstName: string; lastName: string } | null>(null);
   const [errors, setErrors] = useState<NameErrors>({});
   const [formError, setFormError] = useState<string>();
@@ -28,6 +36,10 @@ function NameForm({ student, onSaved }: { student: Student; onSaved: () => void 
   const dirty =
     draft !== null && (draft.firstName !== student.firstName || draft.lastName !== student.lastName);
   useUnsaved({ when: dirty });
+  useEffect(() => {
+    onUnsaved(dirty);
+    return () => onUnsaved(false);
+  }, [dirty, onUnsaved]);
 
   const set = (name: 'firstName' | 'lastName', value: string) => {
     setDraft({ firstName: values.firstName, lastName: values.lastName, [name]: value });
@@ -112,6 +124,8 @@ type StudentPanelProps = {
   onArchive: (student: Student) => void;
   onRestore: (student: Student) => void;
   onRestoreCourse: () => void;
+  /** Eliminar para siempre: solo un alumno archivado. */
+  onDelete: (student: Student) => void;
   busy: boolean;
 };
 
@@ -129,6 +143,7 @@ export function StudentPanel({
   onArchive,
   onRestore,
   onRestoreCourse,
+  onDelete,
   busy,
 }: StudentPanelProps) {
   const saves = useSaves();
@@ -145,11 +160,14 @@ export function StudentPanel({
   const unsaved = saves.some((save) => save.studentId === studentId && save.status !== 'saved');
   const elsewhere = saves.filter((save) => save.studentId !== studentId && save.status === 'failed');
   const archiveHintId = useId();
-  /** Hay observaciones escritas sin guardar. */
+  /** Hay un nombre u observaciones sin guardar: archivar los perdería. */
+  const [renaming, setRenaming] = useState(false);
   const [writing, setWriting] = useState(false);
   const pending = unsaved
     ? 'Para archivar, primero tienen que guardarse las notas.'
-    : writing && 'Para archivar, primero guardá o cancelá las observaciones.';
+    : renaming
+      ? 'Para archivar, primero guardá o cancelá los cambios del nombre.'
+      : writing && 'Para archivar, primero guardá o cancelá las observaciones.';
 
   const content = useRef<HTMLDivElement>(null);
   /** El último casillero donde estuvo: al pasar de alumno, el foco vuelve ahí. */
@@ -281,7 +299,14 @@ export function StudentPanel({
               </Link>
             </Notice>
           )}
-          {!readOnly && <NameForm key={`name-${student.id}`} student={student} onSaved={onSaved} />}
+          {!readOnly && (
+            <NameForm
+              key={`name-${student.id}`}
+              student={student}
+              onUnsaved={setRenaming}
+              onSaved={onSaved}
+            />
+          )}
           {/* Sin `key`: al pasar de alumno el casillero con foco es el mismo y no se pierde nada. */}
           <GradeGrid
             student={student}
@@ -312,6 +337,20 @@ export function StudentPanel({
                   {pending}
                 </p>
               )}
+            </div>
+          )}
+          {/* Abajo y lejos de "Restaurar". */}
+          {archived && (
+            <div className="flex flex-col items-start border-t border-rule pt-3">
+              <Button
+                variant="quiet"
+                icon={Trash2}
+                className="text-fail!"
+                disabled={busy}
+                onClick={() => onDelete(student)}
+              >
+                Eliminar para siempre
+              </Button>
             </div>
           )}
         </div>

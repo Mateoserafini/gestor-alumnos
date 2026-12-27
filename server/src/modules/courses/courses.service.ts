@@ -114,6 +114,21 @@ export async function archiveCourse(userId: string, courseId: string): Promise<C
   return getCourse(userId, courseId);
 }
 
+/** Borra para siempre un curso archivado. No asigna posiciones: alcanza con tomar el curso. */
+export function deleteCourse(userId: string, courseId: string): Promise<void> {
+  return getDb().transaction(async (tx) => {
+    const course = await lockCourse(tx, userId, courseId);
+    if (!course.archivedAt) {
+      throw new AppError(
+        409,
+        'COURSE_NOT_ARCHIVED',
+        'Primero archivá el curso. Después lo podés eliminar para siempre.',
+      );
+    }
+    await repository.deleteCourse(tx, courseId);
+  });
+}
+
 export function restoreCourse(userId: string, courseId: string): Promise<Course> {
   return writePanel(userId, async (tx) => {
     await repository.setRestored(tx, userId, courseId);

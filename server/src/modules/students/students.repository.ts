@@ -88,6 +88,11 @@ export async function updateStudent(
   return row!;
 }
 
+/** Sus notas se van en cascada. */
+export async function deleteStudent(db: Executor, studentId: string): Promise<void> {
+  await db.delete(students).where(eq(students.id, studentId));
+}
+
 export async function setArchivedAt(
   db: Executor,
   studentId: string,
