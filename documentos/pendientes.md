@@ -2,20 +2,30 @@
 
 Lista viva de lo que está abierto. Se actualiza en cada sesión: lo resuelto **sale de acá** y se anota en la sesión correspondiente de [`sesiones/`](./sesiones/).
 
-Última actualización: sesión 03.
+Última actualización: sesión 04.
 
 ## Para vos (Mateo)
 
-**Ahora: encender mail y Google** (hoy no se pueden crear cuentas ni recuperar la contraseña)
+### 1. Probar la app instalable en aparatos reales
 
-- [ ] En Vercel, entorno **Production**, cargar `RESEND_API_KEY`, `MAIL_FROM` y `GOOGLE_CLIENT_ID`.
-- [ ] Volver a publicar (*redeploy*): las variables nuevas valen recién ahí.
-- [ ] En Google, agregar el origen autorizado `https://gestora-alumnos.matuserafini.com`.
-- [ ] En Google, publicar la pantalla de consentimiento.
+La fase 6 ya está publicada. Entrá a <https://gestora-alumnos.matuserafini.com> con la cuenta demo.
 
-**Después: probar** <https://gestora-alumnos.matuserafini.com>
+| Aparato | Cómo instalarla |
+| :--- | :--- |
+| iPhone o iPad | 1. Abrí la dirección en **Safari**. 2. Tocá **Compartir**. 3. Elegí **Agregar a inicio**. 4. Confirmá. (Ya adentro, el menú de arriba a la derecha → "Instalar la app" muestra los pasos.) |
+| Android | 1. Abrí la dirección en **Chrome** y entrá. 2. Menú de arriba a la derecha de la app → **Instalar la app**. 3. Confirmá. Si no aparece, usá el menú ⋮ de Chrome. |
+| Windows | 1. Abrí la dirección en **Chrome** o **Edge** y entrá. 2. Menú con tu nombre → **Instalar la app**. 3. Confirmá. |
 
-- [ ] En un teléfono real.
+En cada uno, mirá:
+
+- [ ] El ícono y el nombre ("Gestora" debajo del ícono).
+- [ ] Que abra sin la barra del navegador y puedas entrar, también con Google.
+- [ ] Que en modo avión diga "Sin conexión" y al volver siga solo.
+
+### 2. Probar y juzgar
+
+- [ ] Ordenar las carpetas **arrastrando con el dedo** (solo se probó emulado).
+- [ ] La pantalla de un curso largo en el teléfono (28 alumnos, 20 núcleos): la página queda muy larga.
 - [ ] Pasarle la cuenta demo a tu tía y juntar su opinión, sobre todo de las reglas de notas y el flujo de uso.
 - [ ] Dar tu opinión:
   - la cantidad de alumnos y el menú de tres puntos en cada carpeta;
@@ -26,27 +36,37 @@ Lista viva de lo que está abierto. Se actualiza en cada sesión: lo resuelto **
   - en el último alumno, Av Pág no hace nada y lo que se siga escribiendo pisa ese casillero;
   - abrir un alumno desde la lista no deja el cursor en un casillero de nota.
 
-**Antes de cargar alumnos reales**
+### 3. Decidir
 
-- [ ] **No cargar alumnos reales** hasta decidir el borrado definitivo de datos (son menores y hoy solo se archiva).
+- [ ] **Bloqueo automático** si la app queda sin usar. Recomendado: **sí, a los 30 minutos**. Hoy la sesión sigue abierta.
+- [ ] **Borrado definitivo** de alumnos archivados. Recomendado: **sí, con confirmación**. Hoy solo se archiva.
+- [ ] **No cargar alumnos reales** hasta tener ese borrado (son menores).
 
-**Preguntas abiertas y revisión**
+### 4. Cuentas externas
+
+- [ ] Mail: creá una cuenta con una casilla tuya que no hayas usado y mirá si llega, y si cae en spam.
+- [ ] Google ya te funcionó. Confirmar que la pantalla de consentimiento esté publicada: si no, quizá solo entren cuentas de prueba.
+
+### 5. Preguntas abiertas y revisión
 
 - [ ] Confirmar que lo archivado sea **solo lectura** (hoy lo es, Propuesto).
 - [ ] Fin del ciclo lectivo, por ejemplo copiar un curso al año siguiente (P7).
 - [ ] Si alguna vez se comparte un curso entre profesoras (P9).
 - [ ] Si se exportan las notas (P12).
-- [ ] Revisar lo marcado **Propuesto** en [`intent.md`](./intent.md), [`spec.md`](./spec.md) y [`CLAUDE.md`](../CLAUDE.md).
+- [ ] Revisar lo marcado **Propuesto** en [`intent.md`](./intent.md), [`spec.md`](./spec.md), [`DESIGN.md`](./DESIGN.md), [`CLAUDE.md`](../CLAUDE.md) y las [decisiones de la fase 6](./sesiones/sesion-04.md).
 
 ## Para el asistente
 
-**Cuando estén las claves**
+**Mail**
 
-- [ ] Probar un mail real de verificación y de recuperación (Resend).
-- [ ] Probar el ingreso con Google real.
+- [ ] Ver que lleguen a una casilla real los mails de verificación, de recuperación y de "tu contraseña cambió" (Resend solo aceptó un envío a su dirección de prueba).
 
-**Avisos de las revisiones** (no frenaron la publicación)
+**Avisos de las revisiones** (no frenan la publicación)
 
+- [ ] Una cookie vieja robada puede gastar el cupo de `refresh` o de `logout` de su dueña (aceptado).
+- [ ] Una pestaña atrasada de una cuenta puede cerrar la cookie de la otra.
+- [ ] Ordenar desde una pestaña atrasada y con filtro pisa el orden hecho en la otra.
+- [ ] El log de la limpieza de contadores no lleva el código del error.
 - [ ] Google con dominios que no son Gmail: revisar el dato `hd`.
 - [ ] Después de salir, el `nonce` de Google puede quedar viejo.
 - [ ] Si falla un envío, el link anterior queda inválido; y el registro no avisa que el mail no salió.
@@ -55,6 +75,7 @@ Lista viva de lo que está abierto. Se actualiza en cada sesión: lo resuelto **
 - [ ] El comando para restaurar el backup se muestra solo si la migración termina bien.
 - [ ] Falta una prueba del client: verificar con otra profesora ya ingresada.
 - [ ] El nombre que escribió un atacante sobrevive al restablecer la contraseña.
+- [ ] `pnpm audit` avisa sobre dependencias que solo se usan al compilar (aceptado).
 
 **Base y publicación**
 
@@ -65,15 +86,7 @@ Lista viva de lo que está abierto. Se actualiza en cada sesión: lo resuelto **
 
 **Seguridad**
 
-- [ ] Las filas viejas de `rate_limits` no se borran nunca.
 - [ ] No se rechazan contraseñas filtradas ni muy comunes.
-
-**Fase 6: comodidades**
-
-- [ ] Ordenar carpetas arrastrando.
-- [ ] Filtros por colegio y ciclo lectivo.
-- [ ] Control de tema claro/oscuro y color principal.
-- [ ] PWA instalable.
 
 ## Bugs conocidos
 

@@ -2,7 +2,7 @@
 
 Aplicación web para que una profesora de secundario organice sus cursos, sus alumnos y las notas de cada uno, desde la notebook o el celular.
 
-> **Estado:** publicada en <https://gestora-alumnos.matuserafini.com> (fases 0 a 5); la verificación por mail, la recuperación y Google esperan sus claves. Qué está y qué falta: [`roadmap.md`](./roadmap.md).
+> **Estado:** publicada en <https://gestora-alumnos.matuserafini.com> (fases 0 a 6, con orden, filtros, tema y app instalable). Mail y Google están encendidos; falta ver un mail en una casilla real. Qué está y qué falta: [`roadmap.md`](./roadmap.md).
 > **Cómo leer:** **Confirmado** = lo dijiste vos · **Propuesto** = recomendación todavía sin aprobar · **Por definir** = pregunta abierta, con su número (P7, P9…), al final.
 
 ## 1. Para quién y qué problema resuelve
@@ -38,7 +38,7 @@ Aplicación web para que una profesora de secundario organice sus cursos, sus al
 | Personalización | Color e ícono de cada card; orden de las cards arrastrando | Confirmado |
 | Personalización | Tema general de la app: claro u oscuro y color principal | Confirmado |
 | Filtros | Filtrar por curso | Confirmado |
-| Filtros | Filtrar las cards por colegio y por ciclo lectivo | Propuesto |
+| Filtros | Filtrar las cards por colegio y por ciclo lectivo | Confirmado |
 | PWA | Instalable en Windows y en el teléfono, con el nombre "Gestora de Alumnos" | Confirmado |
 | Conexión | Funciona siempre con internet | Confirmado |
 

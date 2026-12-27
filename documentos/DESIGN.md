@@ -1,6 +1,6 @@
 # Diseño — Gestora de Alumnos
 
-> **Estado: Confirmado** por Mateo (2026-12-25): "Está todo aprobado el diseño". Las reglas que sumó la revisión con `impeccable` van marcadas *(revisión)*; las de *(fase 6)* son posteriores a esa aprobación. Se mira en `/_diseno` (solo en desarrollo, datos inventados).
+> **Estado: Confirmado** por Mateo (2026-12-25): "Está todo aprobado el diseño". Las reglas que sumó la revisión con `impeccable` van marcadas *(revisión)*; las de *(fase 6)* son posteriores a esa aprobación y siguen **Propuestas**. Se mira en `/_diseno` (solo en desarrollo, datos inventados).
 
 ## Dirección
 
@@ -54,6 +54,7 @@ Sin mayúsculas sostenidas ni letra espaciada.
 - **Carpeta (`CourseCard`):** toda es un enlace. Año y división es lo más grande. Los nombres se leen enteros: la carpeta crece *(revisión)*.
 - Agarradera: arriba a la derecha de la carpeta, con los colores de la carpeta y 44px. Solo aparece si hay al menos dos carpetas a la vista. *(fase 6)*
 - Filtros: selectores Colegio y Ciclo lectivo en la cabecera del panel; con filtro puesto, una línea dice cuántos se ven y ofrece 'Quitar filtros'. *(fase 6)*
+- Preferencias: una hoja por cosa (Apariencia, Tu cuenta, Sesiones). La de **Sesiones** tiene un solo botón secundario, "Cerrar sesión en todos los dispositivos": pide confirmar, avisa que los otros pueden tardar hasta 15 minutos y, si falla, dice que no pudimos confirmar que se cerraran. *(fase 6)*
 - **Panel (`SidePanel`):** no es modal; Esc cierra y el foco vuelve a quien lo abrió. Se usa dentro de `WithSidePanel`, con `key` por registro.
 - **Confirmación (`ConfirmDialog`):** `<dialog>` nativo; empieza en Cancelar.
 - **Notas (`GradeBadge`):** se distinguen sin color: aprobado con tilde y fondo; no aprobado con cruz y borde lleno; ausente "Aus." con borde punteado; sin nota, una rayita.

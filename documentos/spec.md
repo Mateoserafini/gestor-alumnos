@@ -2,8 +2,8 @@
 
 Cómo está construido lo descripto en [`intent.md`](./intent.md), y qué falta construir: stack, datos, API, seguridad, pruebas y despliegue.
 
-> **Estado:** fases 0 a 5 implementadas y publicadas en <https://gestora-alumnos.matuserafini.com>; mail y Google esperan sus claves ([`roadmap.md`](./roadmap.md)).
-> **Marcas:** **Hecho** = está en el código · **Fase N** = falta. Aparte: **Confirmado** = lo dijiste vos; el resto es **Propuesto**, aunque ya esté hecho. **Por definir (Pn)** remite a `intent.md`.
+> **Estado:** fases 0 a 6 publicadas en <https://gestora-alumnos.matuserafini.com> ([sesión 04](./sesiones/sesion-04.md)). Mail y Google están encendidos; falta ver un mail en una casilla real.
+> **Marcas:** **Hecho** = está en el código. Aparte: **Confirmado** = lo dijiste vos; el resto es **Propuesto**, aunque ya esté hecho. **Por definir (Pn)** remite a `intent.md`.
 
 ## 1. Stack
 
@@ -12,23 +12,23 @@ Cómo está construido lo descripto en [`intent.md`](./intent.md), y qué falta 
 | Capa | Tecnología | En el código |
 | :--- | :--- | :--- |
 | Repositorio | Monorepo con pnpm (`client/`, `server/`, `shared/`, `e2e/`); Node 26 | Hecho |
-| Frontend | React 19, Vite, Tailwind CSS, TypeScript `strict`, TanStack Query | Hecho |
+| Frontend | React 19, Vite, Tailwind CSS, TypeScript `strict`, TanStack Query, dnd-kit (orden) | Hecho |
 | Backend | Express 5, sin estado en memoria ni cron propios | Hecho |
 | Base de datos | PostgreSQL: Docker en local (17), **Neon** en producción (18) | Hecho |
 | Acceso a datos | Drizzle ORM con migraciones versionadas | Hecho |
 | Validación | Zod en todo lo que entra y sale (Confirmado) | Hecho |
 | Sesión | JWT con cookie `httpOnly` | Hecho |
-| Google y mails | Google Identity Services y la API de Resend, sin SDK | Hecho; en producción esperan claves |
+| Google y mails | Google Identity Services y la API de Resend, sin SDK | Hecho; falta ver un mail en una casilla real |
 | Pruebas | Vitest, `node --test` (comandos) y Playwright | Hecho |
 | Hosting | Vercel, subdominio propio | Hecho |
-| App instalable | PWA | Fase 6 |
+| App instalable | PWA con `vite-plugin-pwa` (§7) | Hecho |
 
 Turborepo no se adoptó: con tres paquetes no hace falta.
 
 ## 2. Estructura del monorepo
 
 ```text
-client/   app/ · core/ (cliente HTTP, componentes, diseño, navegación) · features/ (auth, courses, students)
+client/   app/ (incluye pwa/) · core/ (cliente HTTP, componentes, diseño, navegación) · features/ (auth, courses, settings, students)
 server/   config/ · core/ (errores, endpoint, middlewares) · modules/ (auth, me, courses, students, grades, health) · db/
 shared/   esquemas Zod de entrada y respuesta, y cálculo de la nota final
 e2e/      pruebas Playwright
@@ -114,7 +114,7 @@ Un casillero vacío no tiene fila. Los intentos se cargan **en cualquier orden**
 
 ## 4. API
 
-Base `/api/v1`, JSON. Públicas: `/health` y `/auth/*` (salvo `resend-verification`). El resto exige sesión; cursos, alumnos y notas exigen además el email verificado.
+Base `/api/v1`, JSON. Públicas: `/health` y `/auth/*` (salvo `resend-verification` y `logout-all`). El resto exige sesión; cursos, alumnos y notas exigen además el email verificado.
 
 ### 4.1. Rutas y errores (Hecho)
 
@@ -131,6 +131,7 @@ Base `/api/v1`, JSON. Públicas: `/health` y `/auth/*` (salvo `resend-verificati
 | `POST /auth/reset-password` (204) | `{ token, password }` | `400 INVALID_TOKEN`, `503` |
 | `POST /auth/refresh` | Renovar la sesión | `401 INVALID_SESSION` |
 | `POST /auth/logout` (204) | Salir | — |
+| `POST /auth/logout-all` (204) | Cerrar las sesiones de todos los dispositivos; exige access token (no email verificado), sin cuerpo, y borra la cookie | `401` sin token o sin cuenta |
 | `GET /me` · `PATCH /me` | Perfil, tema y color principal | `401` si la cuenta ya no existe |
 | `GET /courses` | `?school=`, `?schoolYear=`, `?archived=true` | — |
 | `POST /courses` (201) | Crear | — |
@@ -156,7 +157,7 @@ Base `/api/v1`, JSON. Públicas: `/health` y `/auth/*` (salvo `resend-verificati
 | `404 NOT_FOUND` | Ruta o recurso inexistente |
 | `413 PAYLOAD_TOO_LARGE` · `415 UNSUPPORTED_MEDIA_TYPE` | Más de 100 kB · no es JSON |
 | `429 RATE_LIMITED` | Límite alcanzado (§5.3) |
-| `500 INTERNAL_ERROR` | Error del server, sin detalles |
+| `500 INTERNAL_ERROR` | Error del server, sin detalles: "Algo falló de nuestro lado. Esperá un momento y probá de nuevo." |
 
 ### 4.2. Forma de las respuestas (Hecho)
 
@@ -180,12 +181,12 @@ Base `/api/v1`, JSON. Públicas: `/health` y `/auth/*` (salvo `resend-verificati
 | `/login`, `/register` | Ingreso y registro; con sesión, redirigen (Hecho) |
 | `/verify-email`, `/reset-password` | A donde llevan los links, con o sin sesión (Hecho) |
 | `/forgot-password` | Pedir el link de recuperación (Hecho) |
-| `/` | Carpetas de cursos y "Crear curso" (Hecho) · arrastrar y filtrar (fase 6) |
+| `/` | Carpetas de cursos, "Crear curso", orden y filtros `?colegio=&ciclo=` (§4.6) (Hecho) |
 | `/archived` | Cursos archivados (Hecho) |
 | `/courses/:courseId` | Lista de alumnos y archivados (Hecho) |
 | `/courses/:courseId/students/:studentId` | La misma pantalla con el panel del alumno; en mobile, pantalla completa (Hecho) |
 | `/_diseno` | Muestrario, solo en desarrollo (Hecho) |
-| `/settings` | Tema y color (fase 6) |
+| `/settings` | Preferencias: apariencia, cuenta y sesiones (§4.6) (Hecho) |
 
 Sin email verificado, las rutas privadas muestran "Revisá tu correo", con reenviar, comprobar y salir.
 
@@ -193,13 +194,16 @@ Sin email verificado, las rutas privadas muestran "Revisá tu correo", con reenv
 
 - El access token vive solo en memoria; en `localStorage` queda solo el tema.
 - Ante un `401 UNAUTHORIZED` renueva (un único pedido compartido) y reintenta una vez.
-- Solo `INVALID_SESSION` cierra la sesión. Con `429`, `5xx` o sin red al abrir, ofrece reintentar.
+- Solo `INVALID_SESSION` cierra la sesión. Con `429`, `5xx` o sin red al abrir, ofrece reintentar (y reintenta sola cuando vuelve la conexión).
 - Salir se avisa a las otras pestañas; salir o cambiar de cuenta borra los datos en memoria.
+- Si salir falla después de "Descartar", lo no guardado sigue protegido y el error queda a la vista.
 - Si la sesión vence, `/login` lo explica y avisa si quedó algo sin guardar. Si se cerró desde otra pestaña, muestra un aviso solo cuando quedó algo sin guardar.
 - El token de un link se lee del `#` de la dirección y se saca de la barra y del historial.
-- El script de Google se baja solo en el ingreso y el registro.
+- El script de Google se baja solo en el ingreso y el registro, y **nunca convive con datos de alumnos**: si la página lo tiene, al entrar se vuelve a cargar de cero.
+- Cambiar de cuenta descarta lo que esperaba (notas, preferencias, filtros, avisos). Un pedido **nunca se reintenta con el token de otra cuenta**.
+- Tema, color y nombre se releen de `/me` al volver a la ventana; lo leído antes o durante un guardado se ignora.
 - Las respuestas se validan con los mismos esquemas de `shared/`.
-- Las lecturas se reintentan 2 veces ante red o `5xx`, y se releen al volver a la ventana. Las escrituras nunca se reintentan solas.
+- Las lecturas se reintentan 2 veces ante red o `5xx`, y se releen al volver a la ventana o la conexión. Las escrituras nunca se reintentan solas.
 
 ### 4.5. Guardado de notas y teclado (Hecho)
 
@@ -223,6 +227,19 @@ Sin email verificado, las rutas privadas muestran "Revisá tu correo", con reenv
 | Flechas · Enter / Shift+Enter · Tab | Mueve · baja / sube · sigue al costado |
 | Av Pág / Re Pág | Alumno siguiente o anterior, mismo casillero |
 
+### 4.6. Panel y preferencias (Hecho)
+
+| Tema | Regla |
+| :--- | :--- |
+| Ordenar | Se arrastra desde la agarradera: mouse, dedo o teclado |
+| Guardar el orden | Se ve al soltar; va **de a un pedido** y gana el último. Si falla, vuelve como estaba y lo dice, aunque ya esté en otra pantalla. `INVALID_COURSE_ORDER`: avisa y relee los cursos |
+| Filtros | Colegio y ciclo lectivo, en el client y en la dirección (`?colegio=&ciclo=`). Se conservan al volver al panel; si ocultan lo recién guardado, se quitan |
+| Ordenar con filtro | Se mueven las visibles; **las ocultas conservan su lugar**. Se manda la lista completa |
+| Tema y color | Claro u oscuro, y seis colores principales fijos (Coral, el de la app, Frambuesa, Ciruela, Violeta, Azul, Petróleo). Se ven en el acto y se guardan en la cuenta; si falla, vuelven atrás con aviso |
+| Nombre | Se edita y se guarda con "Guardar"; el email solo se lee |
+| Sesiones | "Cerrar sesión en todos los dispositivos", con confirmación. Los otros pueden tardar hasta 15 minutos. Si falla: "No pudimos confirmar que se cerraran las sesiones." |
+| Sin destello | `public/theme-boot.js` pone el tema guardado antes del primer pintado; es un archivo porque la CSP no admite scripts en línea |
+
 ## 5. Seguridad
 
 ### 5.1. Sesión (Hecho)
@@ -241,9 +258,10 @@ Cookie: `httpOnly`, `SameSite=Lax`, `path=/api/v1/auth` y `Secure` en producció
 | Repetirlo dentro de 30 s | Devuelve ese mismo sucesor (si ya se rotó, solo un access token) |
 | Reusarlo después | Se trata como robo: cierra **todas** las sesiones |
 | Salir | Cierra la familia entera |
+| Cerrar en todos los dispositivos | Borra todos los refresh tokens de la cuenta |
 | Renovar y salir a la vez | Van de a uno por cuenta |
 
-El access token no se revoca: sigue sirviendo hasta que vence (15 min como mucho).
+El access token no se revoca: aun después de cerrar las sesiones, sigue sirviendo hasta que vence (15 min como mucho).
 
 ### 5.2. Cuentas (Hecho)
 
@@ -253,6 +271,7 @@ El access token no se revoca: sigue sirviendo hasta que vence (15 min como mucho
 - **Email verificado:** se mira en la base en cada pedido de datos, no en el token.
 - **Verificar:** hace falta el link **y la contraseña**. El link solo no alcanza: así nadie registra un mail ajeno y consigue que su dueña le active la cuenta.
 - **Recuperar:** responde siempre a los 4 s, exista o no la cuenta y salga o no el mail.
+- **Aviso de contraseña cambiada:** al restablecerla llega un mail sin token ni nombre; si no sale, el cambio vale igual.
 - **Mails:** el link lleva el token en el `#` (no llega a los logs del server) y no incluyen el nombre.
 
 **Probar que el email es tuyo** (verificar, restablecer o entrar con Google) cierra las sesiones y los links anteriores. Si la cuenta nunca se había verificado, además cambia de id: no sirve ningún access token ya emitido.
@@ -272,10 +291,13 @@ El access token no se revoca: sigue sirviendo hasta que vence (15 min como mucho
 
 | Tema | Medida |
 | :--- | :--- |
-| Límite por IP y ruta (`/auth/*`) | 20 cada 15 min; `refresh` y `config`, 200 |
+| Límite por IP y ruta (`/auth/*`) | 20 cada 15 min; `config`, 200 |
+| Límite de `refresh` | 200 cada 15 min: por cuenta si trae una cookie firmada y sin vencer; si no, por IP |
+| Límite de `logout` | Cada 15 min: 200 por cuenta con esa cookie; sin ella, 20 por IP |
+| Contadores vencidos | Guardan IPs: al abrir una ventana se borran hasta 100. Si falla, el pedido sigue |
 | Límite por email | 30 contraseñas fallidas cada 15 min (ingreso y link de verificación juntos); el email se guarda como HMAC; restablecer lo borra |
 | Límite de mails por casilla | 5 por hora y por tipo (registro, recuperación, reenvío); `ana+algo@` cuenta como `ana@` |
-| Límite por cuenta | 1500 pedidos privados cada 15 min |
+| Límite por cuenta | 1500 pedidos privados (y `logout-all`) cada 15 min |
 | Cuerpo | Solo JSON (`415`), hasta 100 kB |
 | Entrada | Zod en body, query y params; el byte nulo se rechaza |
 | Nombres | Sin caracteres de control, invisibles ni de dirección del texto |
@@ -291,7 +313,7 @@ El access token no se revoca: sigue sirviendo hasta que vence (15 min como mucho
 
 **Cabeceras de las páginas** ([`vercel-output.mjs`](../scripts/lib/vercel-output.mjs)):
 
-- `Content-Security-Policy`: todo cerrado salvo lo propio y lo que pide Google (`accounts.google.com/gsi/`). Los estilos en línea se permiten por su botón; los scripts en línea no.
+- `Content-Security-Policy`: todo cerrado salvo lo propio (también `worker-src` y `manifest-src`) y lo que pide Google (`accounts.google.com/gsi/`). Los estilos en línea se permiten por su botón; los scripts en línea no.
 - `Strict-Transport-Security` (2 años, con subdominios), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`.
 - `Referrer-Policy: strict-origin-when-cross-origin` y `Permissions-Policy` sin cámara, micrófono ni ubicación.
 
@@ -328,18 +350,29 @@ Postgres local en Docker (Confirmado), puerto **5434**. Es la versión 17 y Neon
 
 | Nivel | Qué cubre |
 | :--- | :--- |
-| Unitarias (Vitest) | Nota final, esquemas y componentes |
+| Unitarias (Vitest) | Nota final, esquemas, componentes y contraste de los colores |
 | Integración (Vitest + Supertest, Postgres real) | Sesión, verificación, recuperación, Google, aislamiento, cursos, alumnos, notas, archivo y protecciones |
 | Comandos (`node --test`) | Migración, variables, cuenta demo y salida para Vercel, con Neon y Vercel falsos |
-| De punta a punta (Playwright, 1440 y 390 px) | Registro y verificación, recuperación, cursos, alumnos, notas, archivo; los mails quedan en memoria |
+| De punta a punta (Playwright, 1440 y 390 px) | Registro y verificación, recuperación, cursos, orden y filtros, alumnos, notas, archivo, preferencias y PWA (sobre el build); los mails quedan en memoria |
+
+Vitest y E2E comparten `gestor_test`: **nunca a la vez**. El E2E vacía `rate_limits` después de cada registro.
 
 `pnpm gate` corre tipos, lint, pruebas y E2E. El workflow `.github/workflows/gate.yml` lo repite en GitHub con cada push a `develop`.
 
-## 7. PWA (fase 6)
+## 7. PWA (Hecho)
 
-- Instalable en Windows y en el teléfono (Confirmado), con el nombre **"Gestora de Alumnos"** (Confirmado).
-- `vite-plugin-pwa`: el service worker guarda solo la aplicación, **nunca respuestas de la API**.
-- Funciona siempre con internet (Confirmado).
+Instalable en Windows y en el teléfono, con el nombre **"Gestora de Alumnos"** (debajo del ícono, "Gestora"). Funciona siempre con internet (Confirmado).
+
+| Tema | Regla |
+| :--- | :--- |
+| Qué guarda | Solo la app compilada (`vite-plugin-pwa`), **nunca la API**. `pnpm dev` no tiene service worker |
+| Sin conexión | Una pantalla tapa todo sin desmontar nada: lo escrito sigue ahí. "Reintentar" pregunta por `/health` y se rinde a los 8 s |
+| Versión nueva | Se busca al volver a la app y **se ofrece, nunca se impone**: recarga solo con "Actualizar", y no si hay algo sin guardar |
+| Instalar | "Instalar la app", en el menú: abre el aviso del navegador; en iPhone y iPad muestra los pasos. Ya instalada o sin forma de instalar, no aparece |
+| Cabeceras nuevas | El build pone su hash en `index.html` (`<meta name="security-headers">`): sin ese cambio, la app instalada seguiría con las viejas |
+| Íconos | Salen de `client/public/icon.svg` con `node scripts/render-icons.mjs` |
+
+**Retirar el service worker** (emergencia): copiar [`retire-sw.js`](../client/src/app/pwa/retire-sw.js) a `client/public/sw.js`, sacar `VitePWA` de `client/vite.config.ts` y desplegar. Borra lo guardado y se da de baja, sin recargar lo abierto.
 
 ## 8. Despliegue (Hecho)
 
@@ -367,11 +400,12 @@ Necesita `neonctl` y `vercel` con la sesión iniciada. Los comandos están en [`
 | `seed-demo-prod` | Crear o rehacer la cuenta demo. Lee la contraseña de `DEMO_PASSWORD` y no toca otras cuentas |
 | `check-csp.mjs` | Revisar la CSP contra una base de pruebas local, tras `pnpm build:vercel` |
 
-`RESEND_API_KEY`, `MAIL_FROM` y `GOOGLE_CLIENT_ID` se cargan a mano en Vercel. Una variable nueva vale recién en el despliegue siguiente.
+`RESEND_API_KEY`, `MAIL_FROM` y `GOOGLE_CLIENT_ID` se cargan a mano en Vercel (ya están cargadas). Una variable nueva vale recién en el despliegue siguiente.
 
 ### 8.2. Volver atrás
 
 | Qué falló | Cómo |
 | :--- | :--- |
 | La app (**Propuesto**, sin probar) | En Vercel, volver al despliegue anterior. No deshace migraciones |
+| La app, si el anterior no tiene service worker (ej. el de la fase 5, `50ef6c7`) | **Nunca volver ahí:** quien ya la abrió se quedaría con la versión guardada, porque su `/sw.js` no existe para reemplazarla. Publicar un arreglo, o retirar el service worker (§7) |
 | Una migración | Restaurar la rama de backup con `neonctl branches restore`: **pierde lo escrito después**. `migrate-prod` muestra el comando completo si termina bien; si falla, solo el nombre del backup |

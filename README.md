@@ -4,7 +4,7 @@ Aplicación web para que una profesora de secundario organice sus cursos y alumn
 
 **App publicada:** <https://gestora-alumnos.matuserafini.com>
 
-**Estado:** cursos, alumnos y notas funcionan. Crear cuentas, recuperar la contraseña y entrar con Google todavía no están disponibles en la web. Aún no es instalable ([roadmap](./documentos/roadmap.md)).
+**Estado:** publicados cursos, alumnos, notas, orden y filtros, tema, app instalable e ingreso con Google. El mail para crear cuentas y recuperar la contraseña está encendido; falta ver uno en una casilla real ([roadmap](./documentos/roadmap.md)).
 
 ## Probarla en local
 

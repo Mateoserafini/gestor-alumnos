@@ -43,6 +43,7 @@ node scripts/seed-demo-prod.mjs --project-id <id> --yes     # cuenta demo; lee D
 ```
 
 - Las migraciones van a Neon **antes** del push a `production`.
+- Nunca vuelvas en Vercel a un despliegue sin service worker (`spec.md` §8.2): las apps ya abiertas quedarían trabadas.
 
 ## Al tocar el server
 
@@ -62,6 +63,7 @@ node scripts/seed-demo-prod.mjs --project-id <id> --yes     # cuenta demo; lee D
 
 ## Pruebas
 
+- `pnpm test` y `pnpm e2e` usan la misma base: nunca los corras a la vez.
 - No modifiques, relajes ni saltees una prueba para que pase. Si sigue fallando tras 3 intentos, pará y avisá.
 - Única excepción: un cambio de requerimiento, anotado en la sesión antes de tocar la prueba.
 
