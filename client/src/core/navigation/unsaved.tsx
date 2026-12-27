@@ -15,6 +15,8 @@ export type UnsavedSource = {
   when: boolean;
   /** La navegación que no lo pierde (porque lo que lo guarda sigue montado). */
   keeps?: (pathname: string) => boolean;
+  /** No se pregunta: "atrás" no hace nada hasta que termine. Las otras navegaciones pasan. */
+  stay?: boolean;
   title?: string;
   description?: string;
 };
@@ -55,10 +57,16 @@ export function UnsavedProvider({ children }: { children: ReactNode }) {
   );
 
   const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) =>
+    ({ currentLocation, nextLocation, historyAction }) =>
       currentLocation.pathname !== nextLocation.pathname &&
-      !!find((source) => !source.keeps?.(nextLocation.pathname)),
+      !!find((source) =>
+        source.stay ? historyAction === 'POP' : !source.keeps?.(nextLocation.pathname),
+      ),
   );
+  const staying = blocker.state === 'blocked' && !!find((source) => !!source.stay);
+  useEffect(() => {
+    if (staying) blocker.reset?.();
+  }, [staying]);
 
   const [guard] = useState<Guard>(() => ({
     register(source) {
@@ -91,7 +99,7 @@ export function UnsavedProvider({ children }: { children: ReactNode }) {
   }, [find]);
 
   const blocked: Asking | null =
-    blocker.state === 'blocked'
+    blocker.state === 'blocked' && !staying
       ? {
           source: find((source) => !source.keeps?.(blocker.location.pathname))!,
           proceed: blocker.proceed,
@@ -138,13 +146,13 @@ export function useConfirmLeave() {
 }
 
 /** Declara algo sin guardar. Devuelve cómo preguntar solo por eso antes de cerrarlo. */
-export function useUnsaved({ when, keeps, title, description }: UnsavedSource) {
+export function useUnsaved({ when, keeps, stay, title, description }: UnsavedSource) {
   const guard = useGuard();
   const [source] = useState<Source>(() => ({ when: false, discarded: false }));
 
   // Antes de que cualquier evento posterior al render pueda navegar.
   useLayoutEffect(() => {
-    Object.assign(source, { when, keeps, title, description, discarded: false });
+    Object.assign(source, { when, keeps, stay, title, description, discarded: false });
   });
   useLayoutEffect(() => guard.register(source), [guard, source]);
 

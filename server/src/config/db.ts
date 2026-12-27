@@ -39,16 +39,24 @@ export function getDb(): Db {
   return db;
 }
 
-/** Violación de esa restricción única; Drizzle envuelve el error de Postgres en `cause`. */
-export function isUniqueViolation(err: unknown, constraint: string): boolean {
+type PgError = { code?: unknown; constraint?: unknown; cause?: unknown };
+
+/** Si el error, o alguna de sus causas, cumple `matches`: Drizzle envuelve el de Postgres en `cause`. */
+function hasPgError(err: unknown, matches: (error: PgError) => boolean): boolean {
   let current = err;
   while (typeof current === 'object' && current !== null) {
-    const error = current as { code?: unknown; constraint?: unknown; cause?: unknown };
-    if (error.code === '23505' && error.constraint === constraint) return true;
+    const error = current as PgError;
+    if (matches(error)) return true;
     current = error.cause;
   }
   return false;
 }
+
+export const isUniqueViolation = (err: unknown, constraint: string) =>
+  hasPgError(err, (error) => error.code === '23505' && error.constraint === constraint);
+
+/** Se agotó `lock_timeout` esperando un candado. */
+export const isLockTimeout = (err: unknown) => hasPgError(err, (error) => error.code === '55P03');
 
 export async function pingDb(): Promise<boolean> {
   try {

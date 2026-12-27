@@ -11,6 +11,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { api } from '../../core/api';
 import { ApiRequestError, type ApiClient } from '../../core/api/client';
 import { errorMessage } from '../../core/api/errorMessage';
@@ -23,7 +24,22 @@ export const SESSION_CHANNEL = 'gestora.session';
 const DEMO_KEY = 'gestora.demo';
 
 /** Sin sesión y con la marca, la demo terminó: salir o entrar con otra cuenta la borran. */
-export const demoWasOpen = () => localStorage.getItem(DEMO_KEY) !== null;
+export function demoWasOpen(): boolean {
+  try {
+    return localStorage.getItem(DEMO_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
+function markDemo(open: boolean): void {
+  try {
+    if (open) localStorage.setItem(DEMO_KEY, '1');
+    else localStorage.removeItem(DEMO_KEY);
+  } catch {
+    // Sin almacenamiento solo se pierde el aviso de que la demo terminó.
+  }
+}
 
 export type AuthState =
   | { status: 'loading' }
@@ -128,11 +144,8 @@ export function AuthProvider({
         // Se mira ya, antes de que las pantallas se desmonten.
         const ended = by && { by, unsaved: [...unsavedChecks].some((check) => check()) };
         // Queda guardado: al volver a abrir la app, el ingreso puede decir que la demo terminó.
-        if (event.type === 'session' && event.user.demoExpiresAt) {
-          localStorage.setItem(DEMO_KEY, '1');
-        } else if (event.type === 'session' || event.reason === 'logout') {
-          localStorage.removeItem(DEMO_KEY);
-        }
+        if (event.type === 'session') markDemo(!!event.user.demoExpiresAt);
+        else if (event.reason === 'logout') markDemo(false);
         // Los datos cacheados son de una sola cuenta.
         if (nextId === null || (userId.current && userId.current !== nextId)) {
           queryClient.clear();
@@ -160,23 +173,38 @@ export function AuthProvider({
     return () => current.close();
   }, [client]);
 
-  const restore = useCallback(() => {
-    setState({ status: 'loading' });
-    client.refresh().catch((error: unknown) => {
-      const anonymous = error instanceof ApiRequestError && error.status === 401;
-      setState((current) => {
-        if (current.status !== 'loading') return current;
-        return anonymous
-          ? { status: 'anonymous', signedOut: false }
-          : { status: 'unavailable', message: errorMessage(error) };
-      });
-    });
-  }, [client]);
+  const restore = useCallback(
+    function attempt() {
+      setState({ status: 'loading' });
+      // Si la conexión vuelve con el pedido en camino, no habrá otro aviso: se anota.
+      let cameBack = false;
+      const note = () => (cameBack = true);
+      window.addEventListener('online', note);
+      client
+        .refresh()
+        .catch((error: unknown) => {
+          const anonymous = error instanceof ApiRequestError && error.status === 401;
+          if (cameBack && !anonymous) return attempt();
+          // `flushSync`: la pantalla de reintento ya escucha cuando se deja de anotar.
+          flushSync(() =>
+            setState((current) => {
+              if (current.status !== 'loading') return current;
+              return anonymous
+                ? { status: 'anonymous', signedOut: false }
+                : { status: 'unavailable', message: errorMessage(error) };
+            }),
+          );
+        })
+        .finally(() => window.removeEventListener('online', note));
+    },
+    [client],
+  );
 
   useEffect(restore, [restore]);
 
-  // Si abrió sin conexión quedó la pantalla de reintento: cuando vuelve, se prueba sola.
-  useEffect(() => {
+  // Si abrió sin conexión quedó la pantalla de reintento: cuando vuelve, se prueba sola. `layout`:
+  // escucha desde que se ve; un aviso anterior a un efecto diferido se perdería.
+  useLayoutEffect(() => {
     if (session.status !== 'unavailable') return;
     window.addEventListener('online', restore);
     return () => window.removeEventListener('online', restore);

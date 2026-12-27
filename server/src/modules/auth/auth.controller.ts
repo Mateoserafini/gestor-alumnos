@@ -13,6 +13,7 @@ import type { Response } from 'express';
 import { z } from 'zod';
 import { AppError } from '../../core/errors/app-error';
 import { endpoint } from '../../core/http/endpoint';
+import { refundDemoAttempt } from '../../core/middleware/rate-limit';
 import { getUserId } from '../../core/middleware/require-auth';
 import {
   clearGoogleNonce,
@@ -96,9 +97,15 @@ export const register = (options: AuthOptions) =>
   );
 
 export const demo = ({ now }: AuthOptions) =>
-  endpoint({ response: authResponseSchema, status: () => 201 }, async ({ res }) =>
-    startSession(res, await createDemoAccount(now())),
-  );
+  endpoint({ response: authResponseSchema, status: () => 201 }, async ({ req, res }) => {
+    try {
+      return startSession(res, await createDemoAccount(now()));
+    } catch (err) {
+      // Ocupado o lleno: no se creó nada.
+      if (err instanceof AppError && err.status === 503) await refundDemoAttempt(req);
+      throw err;
+    }
+  });
 
 /** Firma, emisor, audiencia y vencimiento por Google; el `nonce`, por la cookie. */
 async function identify(

@@ -150,7 +150,25 @@ test('archivar un curso, fallar el año y eliminarlo para siempre', async ({ pag
   await expect(confirm).toBeDisabled();
   await noHorizontalScroll(page);
   await field.fill('3° b');
+
+  // El server elimina, pero la respuesta se pierde; antes de eso, "atrás" espera.
+  let lose = () => {};
+  const held = new Promise<void>((resolve) => (lose = resolve));
+  let deletions = 0;
+  await page.route('**/api/v1/courses/*', async (route) => {
+    if (route.request().method() !== 'DELETE' || deletions++ > 0) return route.continue();
+    await route.fetch();
+    await held;
+    await route.abort();
+  });
   await field.press('Enter');
+  await expect(confirm).toHaveAttribute('aria-busy', 'true');
+  await page.goBack();
+  await expect(page).toHaveURL(courseUrl);
+  await expect(ask).toBeVisible();
+  lose();
+  await expect(ask.getByRole('alert')).toContainText('No se pudo conectar.');
+  await confirm.click();
 
   await expect(page).toHaveURL(/\/archived$/);
   await expect(page.getByText('Se eliminó 3° B Matemática.')).toBeVisible();

@@ -22,7 +22,7 @@ export function LoginPage() {
   const notice = demoWasOpen()
     ? 'La demo terminó. Podés probar otra o crear tu cuenta.'
     : ended?.unsaved
-      ? `${why} Quedaron notas sin guardar: cuando entres, revisalas y volvé a cargarlas.`
+      ? `${why} Quedó algo sin guardar: cuando entres, revisalo y volvé a cargarlo.`
       : ended?.by === 'expiry' && `${why} Entrá de nuevo para seguir.`;
   const { state } = useLocation();
   const { errors, formError, pending, formProps } = useAuthForm(loginInputSchema, login);

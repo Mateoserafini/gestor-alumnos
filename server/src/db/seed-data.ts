@@ -122,8 +122,10 @@ export async function loadDemoData(
         courseId,
         firstName: FIRST_NAMES[(c * 11 + s * 7) % FIRST_NAMES.length]!,
         lastName: LAST_NAMES[(c * 7 + s * 3) % LAST_NAMES.length]!,
-        // Solo a unos pocos de cada curso.
-        observations: s % 7 === 1 ? OBSERVATIONS[(c + s) % OBSERVATIONS.length]! : '',
+        // Solo a unos pocos de cada curso. En el primero arranca por el primero de la lista: es el
+        // primero que abre quien prueba la app.
+        observations:
+          s % 7 === (c === 0 ? 0 : 1) ? OBSERVATIONS[(c + s) % OBSERVATIONS.length]! : '',
       });
 
       for (let nucleus = 1; nucleus <= input.nucleusCount; nucleus += 1) {

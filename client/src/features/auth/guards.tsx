@@ -114,7 +114,10 @@ export function GuestOnly() {
     case 'unavailable':
       return <SessionUnavailable message={state.message} />;
     case 'authenticated':
-      return <Navigate to={returnPath(location.state)} replace />;
+      // Las páginas que se pedían antes no existen en una demo: se empieza en la portada.
+      return (
+        <Navigate to={state.user.demoExpiresAt ? '/' : returnPath(location.state)} replace />
+      );
     case 'anonymous':
       return <Outlet />;
   }

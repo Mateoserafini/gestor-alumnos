@@ -9,7 +9,7 @@ import { errorHandler } from './core/middleware/error-handler';
 import { noStore, requireJson } from './core/middleware/http-guards';
 import { notFound } from './core/middleware/not-found';
 import { rejectForeignOrigins } from './core/middleware/origin-guard';
-import { accountRateLimit, demoWriteLimit } from './core/middleware/rate-limit';
+import { accountRateLimit, demoTextLimit, demoWriteLimit } from './core/middleware/rate-limit';
 import { requireAuth } from './core/middleware/require-auth';
 import { requireVerified } from './core/middleware/require-verified';
 import { createAuthRouter } from './modules/auth/auth.routes';
@@ -63,7 +63,12 @@ export function createApp(deps: AppDeps = {}): Express {
 
   // Con sesión: el perfil. Los módulos de datos exigen además el email verificado (spec §4).
   const sessionGuards: RequestHandler[] = [requireAuth, accountRateLimit()];
-  const teacherGuards: RequestHandler[] = [...sessionGuards, requireVerified, demoWriteLimit()];
+  const teacherGuards: RequestHandler[] = [
+    ...sessionGuards,
+    requireVerified,
+    demoWriteLimit(),
+    demoTextLimit,
+  ];
 
   const mailer = deps.mailer === undefined ? mailerFor(env, isProduction()) : deps.mailer;
   const clientId = env.GOOGLE_CLIENT_ID;

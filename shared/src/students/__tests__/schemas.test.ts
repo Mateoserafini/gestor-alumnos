@@ -80,6 +80,37 @@ describe('observaciones', () => {
     );
   });
 
+  // Se arman con el unidor de ancho cero (U+200D) y, algunos, con el selector de variación (U+FE0F).
+  it.each([
+    '\u{1F469}\u200d\u{1F3EB}',
+    '\u{1F469}\u{1F3FD}\u200d\u{1F3EB}',
+    '\u{1F468}\u200d\u{1F469}\u200d\u{1F467}\u200d\u{1F466}',
+    '\u{1F469}\u200d\u2695\ufe0f',
+    '\u{1F3F3}\ufe0f\u200d\u{1F308}',
+    '\u2764\ufe0f',
+  ])('admite el emoji %s', (emoji) => {
+    expect(saved(`Trae la carpeta ${emoji} siempre`)).toBe(`Trae la carpeta ${emoji} siempre`);
+  });
+
+  it.each([
+    'a\u200db',
+    '\u200d',
+    '\u{1F469}\u200d',
+    '\u200d\u{1F3EB}',
+    '\u{1F469}\u200d\u200d\u{1F3EB}',
+    '\u{1F469}\u200da',
+    '1\u200d\u{1F3EB}',
+  ])('rechaza el unidor fuera de un emoji: %j', (text) => {
+    expect(messageOf(parse(`Trae ${text} hoy`))).toBe('El texto tiene caracteres no permitidos.');
+  });
+
+  it('en los nombres el unidor no entra ni adentro de un emoji', () => {
+    const name = 'Ana \u{1F469}\u200d\u{1F3EB}';
+    expect(messageOf(updateStudentInputSchema.safeParse({ firstName: name }))).toBe(
+      'El texto tiene caracteres no permitidos.',
+    );
+  });
+
   it.each([null, 7, true, ['a'], { value: 'a' }])('rechaza %o', (value) => {
     expect(messageOf(parse(value))).toBe('Datos inválidos.');
   });

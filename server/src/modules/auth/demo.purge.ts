@@ -1,4 +1,5 @@
 import { getDb } from '../../config/db';
+import { logError } from '../../core/errors/log-error';
 import * as repo from './auth.repository';
 
 /** Cada demo arrastra unas 1700 filas: un lote chico no demora al pedido que lo hace. */
@@ -8,7 +9,7 @@ const BATCH = 5;
 export async function purgeExpiredDemos(now: Date): Promise<void> {
   try {
     await repo.deleteExpiredDemos(getDb(), now, BATCH);
-  } catch {
-    console.error(JSON.stringify({ event: 'demo.purge_failed' }));
+  } catch (err) {
+    logError('demo.purge_failed', err);
   }
 }

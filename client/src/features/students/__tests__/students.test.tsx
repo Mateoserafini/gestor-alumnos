@@ -808,6 +808,41 @@ describe('volver a la pestaña', () => {
   });
 });
 
+describe('sesión vencida con observaciones a medio escribir', () => {
+  const NOTE = 'Borrador privado';
+  async function endingWith(write: (box: HTMLElement) => void) {
+    const app = setup({ path: studentPath(ANA) });
+    const box = await within(
+      await screen.findByRole('region', { name: 'Observaciones' }),
+    ).findByRole('textbox');
+    write(box);
+    // Volver a la ventana relee, y la sesión ya no está.
+    app.control.intercept = () => failure(401, 'UNAUTHORIZED', 'x');
+    app.handlers['/auth/refresh'] = noSession;
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await screen.findByRole('heading', { name: 'Entrá a tu cuenta' });
+    return screen.getByRole('status');
+  }
+
+  it('el ingreso dice que quedó algo sin guardar, sin guardar el texto en ningún lado', async () => {
+    const status = await endingWith((box) => fireEvent.change(box, { target: { value: NOTE } }));
+    expect(status).toHaveTextContent(
+      'Tu sesión venció. Quedó algo sin guardar: cuando entres, revisalo y volvé a cargarlo.',
+    );
+    expect({ ...localStorage, ...sessionStorage }).toEqual({ 'gestora.theme': 'light' });
+    expect(document.body).not.toHaveTextContent(NOTE);
+  });
+
+  it('un borrador deshecho no cuenta', async () => {
+    const status = await endingWith((box) => {
+      const saved = (box as HTMLTextAreaElement).value;
+      fireEvent.change(box, { target: { value: NOTE } });
+      fireEvent.change(box, { target: { value: saved } });
+    });
+    expect(status).toHaveTextContent('Tu sesión venció. Entrá de nuevo para seguir.');
+  });
+});
+
 describe('sesión vencida cargando notas', () => {
   it('el ingreso dice que venció y que quedó algo sin guardar, sin dejar datos en el navegador', async () => {
     const { user, control, handlers } = setup({ path: studentPath(ANA) });
@@ -822,7 +857,7 @@ describe('sesión vencida cargando notas', () => {
       await screen.findByRole('heading', { name: 'Entrá a tu cuenta' }),
     ).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Tu sesión venció. Quedaron notas sin guardar: cuando entres, revisalas y volvé a cargarlas.',
+      'Tu sesión venció. Quedó algo sin guardar: cuando entres, revisalo y volvé a cargarlo.',
     );
     expect({ ...localStorage, ...sessionStorage }).toEqual({ 'gestora.theme': 'light' });
     control.intercept = () => undefined;
@@ -951,7 +986,7 @@ describe('cerrar la sesión desde otra pestaña', () => {
     other.close();
   }
   const NOTICE =
-    'Cerraste la sesión en otra pestaña. Quedaron notas sin guardar: cuando entres, revisalas y volvé a cargarlas.';
+    'Cerraste la sesión en otra pestaña. Quedó algo sin guardar: cuando entres, revisalo y volvé a cargarlo.';
 
   async function open() {
     const app = setup({ path: studentPath(ANA) });
@@ -1596,6 +1631,27 @@ describe('eliminar un alumno para siempre', () => {
     expect(students).toHaveLength(2);
     await user.click(within(ask()!).getByRole('button', { name: 'Cancelar' }));
     expect(fromList()).toHaveFocus();
+  });
+
+  it('si se pierde la respuesta, reintentar lo da por eliminado', async () => {
+    const { user, control, students, writes } = await openList();
+    await user.click(fromList());
+    let deleted = false;
+    control.intercept = (_path, init) => {
+      if (init.method !== 'DELETE') return undefined;
+      if (deleted) return failure(404, 'NOT_FOUND', 'Recurso no encontrado.');
+      deleted = true;
+      students.splice(0, 1);
+      throw new TypeError('Failed to fetch');
+    };
+    typeName('Acosta');
+    await user.click(confirm());
+    expect(await within(ask()!).findByRole('alert')).toHaveTextContent('No se pudo conectar.');
+    await user.click(confirm());
+    expect(await screen.findByText('Se eliminó a Acosta, Ana.')).toBeInTheDocument();
+    expect(writes(`/students/${ANA}`)).toEqual(['DELETE', 'DELETE']);
+    expect(ask()).toBeNull();
+    expect(screen.queryByRole('button', { name: /Acosta/ })).toBeNull();
   });
 
   it('si se eliminó pero no se puede releer, igual sale de la pantalla', async () => {

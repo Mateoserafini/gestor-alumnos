@@ -48,10 +48,12 @@ const MIDDLEWARE = [
   '/api/v1/courses <anonymous>',
   '/api/v1/courses requireVerified',
   '/api/v1/courses <anonymous>', // demoWriteLimit
+  '/api/v1/courses demoTextLimit',
   '/api/v1/students requireAuth',
   '/api/v1/students <anonymous>',
   '/api/v1/students requireVerified',
   '/api/v1/students <anonymous>',
+  '/api/v1/students demoTextLimit',
   '/ notFound',
   '/ errorHandler',
 ];

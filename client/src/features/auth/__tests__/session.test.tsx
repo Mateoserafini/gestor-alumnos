@@ -106,6 +106,49 @@ describe('sesión y rutas', () => {
     expect(location()).toBe('/?x=1');
   });
 
+  const unavailable = () =>
+    screen.queryByRole('heading', { name: 'No pudimos abrir tu sesión' });
+
+  it('un aviso que llega apenas se ve la pantalla de reintento no se pierde', async () => {
+    const fake = setup({ '/auth/refresh': () => Promise.reject(new TypeError('x')) });
+    // En el primer momento en que la pantalla está: antes de que React corra lo diferido.
+    const observer = new MutationObserver(() => {
+      if (!unavailable()) return;
+      observer.disconnect();
+      fake.handlers['/auth/refresh'] = () => session();
+      window.dispatchEvent(new Event('online'));
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    await screen.findByRole('heading', { name: 'Tus cursos' });
+    observer.disconnect();
+  });
+
+  it('si la conexión vuelve con el pedido todavía en camino, reintenta al fallar', async () => {
+    let fail!: (error: Error) => void;
+    const { handlers, calls } = setup(
+      { '/auth/refresh': () => new Promise<Response>((_resolve, reject) => (fail = reject)) },
+      '/?x=1',
+    );
+    act(() => void window.dispatchEvent(new Event('online')));
+    handlers['/auth/refresh'] = () => session();
+    await act(async () => fail(new TypeError('x')));
+    await screen.findByRole('heading', { name: 'Tus cursos' });
+    expect(location()).toBe('/?x=1');
+    expect(calls('/auth/refresh')).toHaveLength(2);
+  });
+
+  it('sin ese aviso no reintenta sola, y uno viejo no cuenta', async () => {
+    const { calls, user } = setup({ '/auth/refresh': () => Promise.reject(new TypeError('x')) });
+    await screen.findByRole('heading', { name: 'No pudimos abrir tu sesión' });
+    expect(calls('/auth/refresh')).toHaveLength(1);
+    act(() => void window.dispatchEvent(new Event('online')));
+    await waitFor(() => expect(calls('/auth/refresh')).toHaveLength(2));
+    await waitFor(() => expect(unavailable()).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }));
+    await waitFor(() => expect(unavailable()).toBeInTheDocument());
+    expect(calls('/auth/refresh')).toHaveLength(3);
+  });
+
   it('aplica el tema y el color guardados de la usuaria', async () => {
     setup({ '/auth/refresh': () => session({ theme: 'dark' as never, accentColor: '#3366CC' }) });
     await screen.findByRole('heading', { name: 'Tus cursos' });

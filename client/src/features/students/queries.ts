@@ -7,6 +7,7 @@ import {
 } from '@gestora/shared/students';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
+import { ApiRequestError } from '../../core/api/client';
 import { courseKeys } from '../../core/api/query';
 import { useAuth } from '../auth/AuthProvider';
 import { useGradeStore } from './gradeSaves';
@@ -81,7 +82,12 @@ export function useDeleteForever() {
     mutationFn: async (target: { courseId: string; studentId?: string }) => {
       const { courseId, studentId } = target;
       const path = studentId ? studentPath(studentId) : `/courses/${encodeURIComponent(courseId)}`;
-      await api.request(path, z.undefined(), { method: 'DELETE' });
+      try {
+        await api.request(path, z.undefined(), { method: 'DELETE' });
+      } catch (error) {
+        // Ya no está (p. ej. se perdió la respuesta del intento anterior): es lo que se pidió.
+        if (!(error instanceof ApiRequestError && error.status === 404)) throw error;
+      }
       queryClient.setQueriesData<{ id: string }[]>(
         { queryKey: studentId ? courseKeys.students(courseId) : courseKeys.list(true) },
         (items) => items?.filter((item) => item.id !== (studentId ?? courseId)),

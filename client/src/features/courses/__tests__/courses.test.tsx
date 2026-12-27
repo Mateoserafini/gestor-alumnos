@@ -2,7 +2,7 @@ import type { Course } from '@gestora/shared/courses';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useLocation } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../../app/AppRoutes';
 import { createQueryClient } from '../../../core/api/query';
@@ -45,7 +45,15 @@ const body = (init: RequestInit) => JSON.parse(String(init.body)) as Record<stri
 afterEach(() => vi.unstubAllGlobals());
 
 function Location() {
-  return <span data-testid="location">{useLocation().pathname}</span>;
+  const navigate = useNavigate();
+  return (
+    <>
+      <span data-testid="location">{useLocation().pathname}</span>
+      <button type="button" onClick={() => void navigate(-1)}>
+        atrás del navegador
+      </button>
+    </>
+  );
 }
 
 function setup(routes: Parameters<typeof fakeApi>[0] = {}, path = '/') {
@@ -606,6 +614,26 @@ describe('eliminar un curso para siempre', () => {
     );
   });
 
+  it('lo contado la vez anterior no habilita: espera a volver a contar', async () => {
+    const { user, handlers } = archivedCourse();
+    await user.click(await fromCard());
+    await waitFor(() => expect(ask()).toHaveAccessibleDescription(description));
+    await user.click(within(ask()!).getByRole('button', { name: 'Cancelar' }));
+
+    // Desde otro equipo entró un alumno más, y la relectura tarda.
+    const slow = deferred<Response>();
+    handlers[`/courses/${ID}/students`] = () => slow.promise;
+    await user.click(await fromCard());
+    await act(async () => {});
+    typeCourse('3° B');
+    expect(confirm()).toBeDisabled();
+    expect(ask()).toHaveAccessibleDescription(/Contando los alumnos…/);
+
+    await act(async () => slow.resolve(roster(student(1), student(2), student(4))()));
+    await waitFor(() => expect(ask()).toHaveAccessibleDescription(/sus 4 alumnos/));
+    expect(confirm()).toBeEnabled();
+  });
+
   it('sin poder contar los alumnos no se puede, y deja reintentar', async () => {
     const { user, handlers } = archivedCourse();
     const good = handlers[`/courses/${ID}/students`]!;
@@ -629,6 +657,91 @@ describe('eliminar un curso para siempre', () => {
     expect(await within(ask()!).findByRole('alert')).toHaveTextContent('El servidor no responde.');
     expect(card(/3° B/)).toBeInTheDocument();
     expect(screen.queryByText('Se eliminó 3° B Matemática.')).toBeNull();
+  });
+
+  it.each([
+    ['Cursos archivados', '/archived', 'Eliminar para siempre 3° B Matemática'],
+    ['el curso', `/courses/${ID}`, 'Eliminar para siempre'],
+  ])(
+    'desde %s, si se pierde la respuesta, reintentar lo da por eliminado',
+    async (_case, path, name) => {
+      let deleted = false;
+      const gone = () => failure(404, 'NOT_FOUND', 'No encontramos ese curso.');
+      const students = () => (deleted ? gone() : roster(student(1))());
+      const { user, sent } = archivedCourse(path, {
+        '/courses?archived=true': () => (deleted ? list() : list(archived)),
+        [`/courses/${ID}`]: (init) => {
+          if (init.method !== 'DELETE') return deleted ? gone() : one(archived);
+          if (deleted) return gone();
+          deleted = true;
+          throw new TypeError('Failed to fetch');
+        },
+        [`/courses/${ID}/students`]: students,
+        [`/courses/${ID}/students?archived=true`]: students,
+      });
+      await user.click(await screen.findByRole('button', { name }));
+      await waitFor(() => expect(ask()).toHaveAccessibleDescription(/sus 2 alumnos/));
+      typeCourse('3° B');
+      await user.click(confirm());
+      expect(await within(ask()!).findByRole('alert')).toHaveTextContent('No se pudo conectar.');
+      // Con lo releído (ya no existe) se puede igual reintentar.
+      await waitFor(() =>
+        expect(sent(`/courses/${ID}/students`, 'GET').length).toBeGreaterThan(1),
+      );
+      await act(async () => {});
+      await user.click(confirm());
+      expect(await screen.findByText('Se eliminó 3° B Matemática.')).toBeInTheDocument();
+      expect(sent(`/courses/${ID}`, 'DELETE')).toHaveLength(2);
+      expect(ask()).toBeNull();
+      expect(location()).toBe('/archived');
+      expect(await screen.findByText('No tenés cursos archivados')).toBeInTheDocument();
+    },
+  );
+
+  const back = () => screen.getByRole('button', { name: 'atrás del navegador' });
+
+  /** Entra por el panel: así hay a dónde volver. */
+  async function deletingFrom(screenName: 'Cursos archivados' | 'el curso') {
+    const slow = deferred<Response>();
+    const app = archivedCourse('/', {
+      [`/courses/${ID}`]: (init) => (init.method === 'DELETE' ? slow.promise : one(archived)),
+    });
+    await app.user.click(await screen.findByRole('link', { name: 'Cursos archivados' }));
+    if (screenName === 'el curso') {
+      await app.user.click(await screen.findByRole('link', { name: /3° B/ }));
+      await app.user.click(await screen.findByRole('button', { name: 'Eliminar para siempre' }));
+    } else await app.user.click(await fromCard());
+    await waitFor(() => expect(ask()).toHaveAccessibleDescription(description));
+    typeCourse('3° B');
+    return { ...app, slow, path: location() };
+  }
+
+  it.each(['Cursos archivados', 'el curso'] as const)(
+    'desde %s, con el pedido en camino "atrás" espera: si falla, se entera',
+    async (screenName) => {
+      const { user, slow, path } = await deletingFrom(screenName);
+      await user.click(confirm());
+      fireEvent.click(back());
+      await act(async () => {});
+      expect(location()).toBe(path);
+      await act(async () => slow.resolve(failure(503, 'UNAVAILABLE', 'El servidor no responde.')));
+      expect(await within(ask()!).findByRole('alert')).toHaveTextContent('El servidor no responde.');
+      expect(screen.queryByRole('dialog', { name: '¿Descartar los cambios?' })).toBeNull();
+      // Contestado, "atrás" vuelve a salir de la pregunta.
+      fireEvent.click(back());
+      await waitFor(() => expect(location()).not.toBe(path));
+      expect(ask()).toBeNull();
+    },
+  );
+
+  it('con el pedido en camino desde el curso, al eliminar termina en Cursos archivados', async () => {
+    const { user, slow } = await deletingFrom('el curso');
+    await user.click(confirm());
+    fireEvent.click(back());
+    await act(async () => slow.resolve(json(204)));
+    expect(await screen.findByText('Se eliminó 3° B Matemática.')).toBeInTheDocument();
+    expect(location()).toBe('/archived');
+    expect(ask()).toBeNull();
   });
 
   it('archivar avisa que después se puede eliminar para siempre', async () => {

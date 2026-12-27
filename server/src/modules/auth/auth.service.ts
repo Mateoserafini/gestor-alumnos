@@ -209,6 +209,11 @@ export async function refreshSession(token: string | undefined, now: Date): Prom
     const jti = successorIdOf(tokenHash);
     if (!stored.revokedAt) {
       await repo.revokeRefreshToken(tx, stored.id, now);
+      // En una demo las ya rotadas no se juntan: sus datos son inventados y cada fila ocupa lugar.
+      if (user.demoExpiresAt) {
+        const before = new Date(now.getTime() - REUSE_GRACE_MS);
+        await repo.deleteRevokedRefreshTokens(tx, userId, before);
+      }
       return issueSession(tx, user, now, { jti, familyId: stored.familyId });
     }
     if (now.getTime() - stored.revokedAt.getTime() < REUSE_GRACE_MS) {
@@ -226,12 +231,13 @@ export async function refreshSession(token: string | undefined, now: Date): Prom
 
 /**
  * Cierra las sesiones de todos los dispositivos. Los access tokens ya emitidos no se revocan: sirven
- * hasta que vencen.
+ * hasta que vencen. Salir de una demo, por acá o por `logoutSession`, la borra y libera su lugar.
  */
 export async function logoutAllSessions(userId: string): Promise<void> {
   await getDb().transaction(async (tx) => {
     if (!(await repo.lockUser(tx, userId))) throw new UnauthorizedError();
     await repo.deleteAllRefreshTokens(tx, userId);
+    await repo.deleteDemo(tx, userId);
   });
 }
 
@@ -244,5 +250,6 @@ export async function logoutSession(token: string | undefined): Promise<void> {
   await db.transaction(async (tx) => {
     await repo.lockUser(tx, stored.userId);
     await repo.deleteRefreshTokenFamily(tx, stored.userId, stored.familyId);
+    await repo.deleteDemo(tx, stored.userId);
   });
 }

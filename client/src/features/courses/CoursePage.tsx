@@ -56,21 +56,25 @@ function CourseScreen({ courseId }: { courseId: string }) {
 
   if (error instanceof ApiRequestError && error.status === 404) {
     return (
-      <EmptyState
-        icon={FolderSearch}
-        heading="h2"
-        title="No encontramos ese curso"
-        action={
-          <Link
-            to="/"
-            className="inline-flex min-h-11 items-center rounded-field px-2 font-semibold text-accent underline"
-          >
-            Volver a tus cursos
-          </Link>
-        }
-      >
-        Puede que la dirección esté mal escrita o que ese curso no sea tuyo.
-      </EmptyState>
+      <>
+        <EmptyState
+          icon={FolderSearch}
+          heading="h2"
+          title="No encontramos ese curso"
+          action={
+            <Link
+              to="/"
+              className="inline-flex min-h-11 items-center rounded-field px-2 font-semibold text-accent underline"
+            >
+              Volver a tus cursos
+            </Link>
+          }
+        >
+          Puede que la dirección esté mal escrita o que ese curso no sea tuyo.
+        </EmptyState>
+        {/* Si se perdió la respuesta al eliminarlo, la confirmación sigue para reintentar. */}
+        {remove.dialog}
+      </>
     );
   }
 

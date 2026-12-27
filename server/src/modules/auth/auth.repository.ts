@@ -103,6 +103,24 @@ export async function deleteExpiredDemos(db: Executor, now: Date, limit: number)
   `);
 }
 
+/**
+ * Borra esa cuenta solo si es una demo: una real no cumple la condición, venga de donde venga el id.
+ * Sus datos y sesiones se van en cascada.
+ */
+export async function deleteDemo(db: Executor, userId: string): Promise<void> {
+  await db.delete(users).where(and(eq(users.id, userId), isNotNull(users.demoExpiresAt)));
+}
+
+export async function deleteRevokedRefreshTokens(
+  db: Executor,
+  userId: string,
+  before: Date,
+): Promise<void> {
+  await db
+    .delete(refreshTokens)
+    .where(and(eq(refreshTokens.userId, userId), lte(refreshTokens.revokedAt, before)));
+}
+
 export async function insertRefreshToken(
   db: Executor,
   values: { userId: string; tokenHash: string; expiresAt: Date; familyId?: string },

@@ -1,6 +1,6 @@
 import { DEMO_HOURS, loginInputSchema, verifyEmailInputSchema } from '@gestora/shared/auth';
 import { sql } from 'drizzle-orm';
-import type { Request, RequestHandler } from 'express';
+import type { Request, RequestHandler, Response } from 'express';
 import {
   ipKeyGenerator,
   rateLimit,
@@ -39,10 +39,12 @@ async function purgeExpired(): Promise<void> {
 
 /** Store de express-rate-limit sobre Postgres: el contador sobrevive entre instancias serverless. */
 class PostgresStore implements Store {
-  private windowMs = WINDOW_MS;
   readonly localKeys = false;
 
-  constructor(readonly prefix: string) {}
+  constructor(
+    readonly prefix: string,
+    private windowMs = WINDOW_MS,
+  ) {}
 
   init(options: Options): void {
     this.windowMs = options.windowMs;
@@ -52,21 +54,25 @@ class PostgresStore implements Store {
     return `${this.prefix}:${key}`;
   }
 
+  increment(key: string) {
+    return this.add(key, 1);
+  }
+
   /** Un solo `insert … on conflict`: cuenta bien aunque lleguen pedidos a la vez. */
-  async increment(key: string) {
+  async add(key: string, amount: number) {
     const resetAt = new Date(Date.now() + this.windowMs);
     const result = await getDb().execute<{ hits: number; reset_at: Date | string }>(sql`
       insert into rate_limits (key, hits, reset_at)
-      values (${this.key(key)}, 1, ${resetAt.toISOString()})
+      values (${this.key(key)}, ${amount}, ${resetAt.toISOString()})
       on conflict (key) do update set
-        hits = case when rate_limits.reset_at <= now() then 1 else rate_limits.hits + 1 end,
+        hits = case when rate_limits.reset_at <= now() then excluded.hits else rate_limits.hits + excluded.hits end,
         reset_at = case when rate_limits.reset_at <= now() then excluded.reset_at else rate_limits.reset_at end
       returning hits, reset_at
     `);
     const row = result.rows[0]!;
     const totalHits = Number(row.hits);
     // Sin cron: abrir una ventana (una renovación de sesión, los pedidos de una cuenta) limpia.
-    if (totalHits === 1) {
+    if (totalHits === amount) {
       await purgeExpired();
       await purgeExpiredDemos(new Date());
     }
@@ -120,35 +126,70 @@ function limiter(
 /** Tope por IP en ventanas de 15 minutos; cada `name` lleva su propio contador. */
 export const authRateLimit = (name: string, max: number) => limiter(`auth:${name}`, max);
 
-/** Con 24 horas de vida, una sola IP (96 por día) no llega a ocupar el tope de demos vivas. */
-const DEMOS_PER_HOUR = 4;
-
-export const demoRateLimit = () =>
-  limiter('auth:demo', DEMOS_PER_HOUR, { windowMs: 60 * 60 * 1000 });
+const DEMO_MS = DEMO_HOURS * 60 * 60 * 1000;
+const DEMO_PREFIX = 'auth:demo';
 
 /**
- * Cambios en toda la vida de una demo: se crea sin probar nada, así que no puede llenar la base.
- * Alcanza para cargar dos cursos enteros de notas.
+ * Demos que se crean desde una IP en lo que dura una: junta a lo sumo 12 a la vez (dos ventanas
+ * seguidas) de las 50 que entran, así que ocuparlas todas pide 5 IPs o más.
+ */
+const DEMOS_PER_IP = 6;
+
+export const demoRateLimit = () =>
+  limiter(DEMO_PREFIX, DEMOS_PER_IP, {
+    windowMs: DEMO_MS,
+    keyGenerator: (req) => ipKeyGenerator(req.ip!),
+  });
+
+/**
+ * El pedido que no creó una demo (ocupado o lleno) no gasta el cupo. No se usa `skipFailedRequests`:
+ * también lo devolvería a quien corta el pedido, y la demo se crea igual.
+ */
+export const refundDemoAttempt = (req: Request) =>
+  new PostgresStore(DEMO_PREFIX).decrement(ipKeyGenerator(req.ip!));
+
+/**
+ * Una demo se crea sin probar nada, así que tiene tope de cambios y de lo que manda a guardar en
+ * toda su vida. Alcanzan para dos cursos enteros de notas o 39 observaciones de 5000 letras, y con
+ * las 50 demos el peor caso de todas queda bajo 60 MB (spec §5.6).
  */
 const DEMO_WRITES_MAX = 600;
+const DEMO_BYTES_MAX = 200_000;
 
-/** Va después de `requireVerified`, que marca la demo. Las lecturas y las cuentas reales no cuentan. */
+const demoLimit = () =>
+  new AppError(
+    403,
+    'DEMO_LIMIT',
+    'La demo llegó a su máximo de cambios. Creá tu cuenta para seguir.',
+  );
+
+/** Las lecturas y las cuentas reales no cuentan; `requireVerified` marca la demo. */
+const isDemoWrite = (req: Request, res: Response) => req.method !== 'GET' && Boolean(res.locals.demo);
+
+/** Va después de `requireVerified`. */
 export const demoWriteLimit = () =>
   limiter(
     'demo:writes',
     DEMO_WRITES_MAX,
     {
-      windowMs: DEMO_HOURS * 60 * 60 * 1000,
-      skip: (req, res) => req.method === 'GET' || !res.locals.demo,
+      windowMs: DEMO_MS,
+      skip: (req, res) => !isDemoWrite(req, res),
       keyGenerator: (req) => getUserId(req),
     },
-    () =>
-      new AppError(
-        403,
-        'DEMO_LIMIT',
-        'La demo llegó a su máximo de cambios. Creá tu cuenta para seguir.',
-      ),
+    demoLimit,
   );
+
+const demoBytes = new PostgresStore('demo:bytes', DEMO_MS);
+
+/** Va después de `requireVerified`. Cuenta los bytes del cuerpo: nada guarda más que eso. */
+export const demoTextLimit: RequestHandler = async (req, res, next) => {
+  if (isDemoWrite(req, res)) {
+    const size = Buffer.byteLength(JSON.stringify(req.body ?? {}));
+    const { totalHits } = await demoBytes.add(getUserId(req), size);
+    if (totalHits > DEMO_BYTES_MAX) throw demoLimit();
+  }
+  next();
+};
 
 /**
  * La cuenta de una cookie de sesión firmada por el server y sin vencer, sin tocar la base. Refresh y

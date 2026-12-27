@@ -3,7 +3,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useLocation, type InitialEntry } from 'react-router';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../../app/AppRoutes';
 import { createApiClient } from '../../../core/api/client';
 import { createQueryClient } from '../../../core/api/query';
@@ -24,6 +24,7 @@ const ENDED = 'La demo terminó. Podés probar otra o crear tu cuenta.';
 const NOTICE = 'Es una demo con datos inventados. Se borra el martes a las 14:30.';
 
 beforeEach(() => localStorage.clear());
+afterEach(() => vi.restoreAllMocks());
 
 function Location() {
   return <output data-testid="location">{useLocation().pathname}</output>;
@@ -73,6 +74,14 @@ describe('entrar a una demo', () => {
     expect(createMine()).toBeInTheDocument();
   });
 
+  it.each(['/login', '/register'])('%s dice qué es la app y para quién', async (path) => {
+    setup(path);
+    await tryButton();
+    expect(
+      screen.getByText('Cursos, alumnos y notas por núcleo, para profesoras de secundario.'),
+    ).toBeInTheDocument();
+  });
+
   it('no vuelve a la página que pedía antes otra cuenta', async () => {
     const { user } = setup({ pathname: '/login', state: { from: '/courses/de-otra-cuenta' } });
     await user.click(await tryButton());
@@ -80,9 +89,47 @@ describe('entrar a una demo', () => {
     expect(location()).toBe('/');
   });
 
+  it('si la demo falla, se conserva la página que pedía', async () => {
+    const { user } = setup(
+      { pathname: '/login', state: { from: '/settings' } },
+      {
+        '/auth/demo': () => failure(503, 'DEMO_BUSY', 'Probá de nuevo en unos segundos.'),
+        '/auth/login': () => session(),
+      },
+    );
+    await user.click(await tryButton());
+    expect(await screen.findByRole('alert')).toHaveTextContent('Probá de nuevo en unos segundos.');
+    await user.type(screen.getByLabelText('Email'), 'ana@example.com');
+    await user.type(screen.getByLabelText('Contraseña'), 'secreta-123{Enter}');
+    expect(await screen.findByRole('heading', { name: 'Preferencias' })).toBeInTheDocument();
+    expect(location()).toBe('/settings');
+  });
+
+  it('sin almacenamiento para la marca, la demo anda igual', async () => {
+    const broken = (method: 'getItem' | 'setItem' | 'removeItem') => {
+      const original = Storage.prototype[method] as (...args: string[]) => unknown;
+      vi.spyOn(Storage.prototype, method).mockImplementation(function (
+        this: Storage,
+        ...args: string[]
+      ) {
+        if (args[0] === 'gestora.demo') throw new DOMException('denied', 'SecurityError');
+        return original.apply(this, args) as never;
+      });
+    };
+    broken('getItem');
+    broken('setItem');
+    broken('removeItem');
+    const { user } = setup('/login');
+    await user.click(await tryButton());
+    await courses();
+    await user.click(createMine());
+    expect(await screen.findByRole('heading', { name: 'Creá tu cuenta' })).toBeInTheDocument();
+  });
+
   it.each([
     [503, 'DEMO_FULL', 'Hay muchas demos abiertas en este momento.', {}, /muchas demos abiertas/],
     [429, 'RATE_LIMITED', 'Demasiados intentos.', { 'Retry-After': '3600' }, /en 60 minutos/],
+    [429, 'RATE_LIMITED', 'Demasiados intentos.', { 'Retry-After': '86000' }, /en 24 horas/],
   ])('con un %i lo dice y sigue en el ingreso', async (status, code, message, headers, shown) => {
     const { user } = setup('/login', {
       '/auth/demo': () => failure(status, code, message, [], headers),

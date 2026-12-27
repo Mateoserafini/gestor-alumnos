@@ -11,6 +11,7 @@ import { CONTROL_CLASS, Field } from '../../core/components/Field';
 import { Notice } from '../../core/components/Notice';
 import { Skeleton } from '../../core/components/Skeleton';
 import { useUnsaved } from '../../core/navigation/unsaved';
+import { useAuth } from '../auth/AuthProvider';
 import { LoadError } from '../courses/states';
 import { focusInvalid } from './names';
 import { useStudent, useUpdateStudent } from './queries';
@@ -40,6 +41,9 @@ export function Observations({
   const saved = data?.observations;
   const dirty = draft !== null && saved !== undefined && draft !== saved;
   useUnsaved({ when: dirty });
+  // Si la sesión termina, el ingreso dice que quedó algo; el texto no se guarda en ningún lado.
+  const { watchUnsaved } = useAuth();
+  useEffect(() => watchUnsaved(() => dirty), [dirty, watchUnsaved]);
   useEffect(() => {
     onUnsaved(dirty);
     return () => onUnsaved(false);
