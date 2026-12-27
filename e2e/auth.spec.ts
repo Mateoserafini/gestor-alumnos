@@ -98,6 +98,8 @@ test('recuperar la contraseña: el link cambia la clave y cierra la sesión', as
   const other = await context.newPage();
   await other.goto('/login');
   await other.getByRole('link', { name: '¿Olvidaste tu contraseña?' }).click();
+  // El ingreso también tiene un campo Email: primero, estar en la recuperación.
+  await expect(heading(other, 'Recuperá tu contraseña')).toBeVisible();
   await other.getByLabel('Email').fill(email);
   await other.getByRole('button', { name: 'Mandarme el link' }).click();
   // La respuesta tarda 4 s a propósito, exista o no la cuenta.
