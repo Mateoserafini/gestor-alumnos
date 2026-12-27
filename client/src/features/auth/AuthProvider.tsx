@@ -15,6 +15,7 @@ import { api } from '../../core/api';
 import { ApiRequestError, type ApiClient } from '../../core/api/client';
 import { errorMessage } from '../../core/api/errorMessage';
 import { applyUserTheme } from '../../core/design/theme';
+import { useProfile, type Preferences } from './useProfile';
 
 export const SESSION_CHANNEL = 'gestora.session';
 
@@ -44,6 +45,13 @@ interface AuthContextValue {
   retry: () => void;
   /** Quien tiene cambios sin mandar lo declara: si la sesión vence, el ingreso lo dice. */
   watchUnsaved: (hasUnsaved: () => boolean) => () => void;
+  /** Tema y color: se ven en el acto y se guardan en la cuenta (`useProfile`). */
+  savePreferences: (change: Preferences) => void;
+  /** El último cambio de tema o color no se pudo guardar y se deshizo. */
+  preferencesError?: string;
+  dismissPreferencesError: () => void;
+  /** Si no se guarda, lanza el error. */
+  saveName: (name: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -56,12 +64,34 @@ export function AuthProvider({
   children: ReactNode;
 }) {
   const queryClient = useQueryClient();
-  const [state, setState] = useState<AuthState>({ status: 'loading' });
+  /** Con la cuenta según el server; lo que se muestra es `state`, más abajo. */
+  const [session, setState] = useState<AuthState>({ status: 'loading' });
   const userId = useRef<string | null>(null);
   const channel = useRef<BroadcastChannel | null>(null);
   const [unsavedChecks] = useState(() => new Set<() => boolean>());
   /** El cierre en curso lo pidió otra pestaña. */
   const fromOtherTab = useRef(false);
+
+  const onSaved = useCallback(
+    (next: (user: PublicUser) => PublicUser) =>
+      setState((current) => {
+        if (current.status !== 'authenticated') return current;
+        const user = next(current.user);
+        return user === current.user ? current : { ...current, user };
+      }),
+    [],
+  );
+  const profile = useProfile(
+    client,
+    session.status === 'authenticated' ? session.user : null,
+    onSaved,
+  );
+  const { user, reset, savePreferences, saveName } = profile;
+  const { preferencesError, dismissPreferencesError } = profile;
+  const state = useMemo<AuthState>(
+    () => (user ? { status: 'authenticated', user } : session),
+    [session, user],
+  );
 
   const watchUnsaved = useCallback(
     (hasUnsaved: () => boolean) => {
@@ -88,7 +118,10 @@ export function AuthProvider({
         // Se mira ya, antes de que las pantallas se desmonten.
         const ended = by && { by, unsaved: [...unsavedChecks].some((check) => check()) };
         // Los datos cacheados son de una sola cuenta.
-        if (nextId === null || (userId.current && userId.current !== nextId)) queryClient.clear();
+        if (nextId === null || (userId.current && userId.current !== nextId)) {
+          queryClient.clear();
+          reset();
+        }
         userId.current = nextId;
         setState(
           event.type === 'session'
@@ -96,7 +129,7 @@ export function AuthProvider({
             : { status: 'anonymous', signedOut: event.reason === 'logout', ended },
         );
       }),
-    [client, queryClient, unsavedChecks],
+    [client, queryClient, reset, unsavedChecks],
   );
 
   useEffect(() => {
@@ -126,7 +159,6 @@ export function AuthProvider({
 
   useEffect(restore, [restore]);
 
-  const user = state.status === 'authenticated' ? state.user : null;
   useLayoutEffect(() => applyUserTheme(user), [user]);
 
   const value = useMemo<AuthContextValue>(
@@ -141,8 +173,21 @@ export function AuthProvider({
       },
       retry: restore,
       watchUnsaved,
+      savePreferences,
+      preferencesError,
+      dismissPreferencesError,
+      saveName,
     }),
-    [state, client, restore, watchUnsaved],
+    [
+      state,
+      client,
+      restore,
+      watchUnsaved,
+      savePreferences,
+      preferencesError,
+      dismissPreferencesError,
+      saveName,
+    ],
   );
 
   return <AuthContext value={value}>{children}</AuthContext>;

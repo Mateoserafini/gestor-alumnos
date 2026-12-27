@@ -1,6 +1,7 @@
 import type { PublicUser } from '@gestora/shared/auth';
-import { ChevronDown, LogOut, UserRound } from 'lucide-react';
+import { ChevronDown, LogOut, Moon, Settings, Sun, UserRound } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { errorMessage } from '../../core/api/errorMessage';
 import { Button } from '../../core/components/Button';
 import { Notice } from '../../core/components/Notice';
@@ -8,7 +9,8 @@ import { useConfirmLeave } from '../../core/navigation/unsaved';
 import { useAuth } from './AuthProvider';
 
 export function UserMenu({ user }: { user: PublicUser }) {
-  const { logout } = useAuth();
+  const { logout, savePreferences } = useAuth();
+  const dark = user.theme === 'dark';
   const confirmLeave = useConfirmLeave();
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
@@ -72,6 +74,24 @@ export function UserMenu({ user }: { user: PublicUser }) {
           <div className="min-w-0 break-words">
             <p className="font-bold">{user.name}</p>
             <p className="text-sm text-muted">{user.email}</p>
+          </div>
+          <div className="flex flex-col gap-1 border-y border-rule py-2">
+            <Button
+              variant="quiet"
+              icon={dark ? Sun : Moon}
+              className="justify-start"
+              onClick={() => savePreferences({ theme: dark ? 'light' : 'dark' })}
+            >
+              {dark ? 'Usar tema claro' : 'Usar tema oscuro'}
+            </Button>
+            <Link
+              to="/settings"
+              onClick={() => setOpen(false)}
+              className="inline-flex min-h-11 items-center gap-2 rounded-field px-4 text-sm font-semibold hovered:bg-paper-3"
+            >
+              <Settings aria-hidden className="size-4" />
+              Preferencias
+            </Link>
           </div>
           {error && (
             <Notice tone="error">

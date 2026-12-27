@@ -17,6 +17,9 @@ const ArchivedPage = lazy(() =>
 const CoursePage = lazy(() =>
   import('../features/courses/CoursePage').then((page) => ({ default: page.CoursePage })),
 );
+const SettingsPage = lazy(() =>
+  import('../features/settings/SettingsPage').then((page) => ({ default: page.SettingsPage })),
+);
 
 /** Cada ruta con su `Suspense` y su `key`: se navega enseguida y se ve que está cargando. */
 const screen = (key: string, page: ReactNode) => (
@@ -56,6 +59,7 @@ export function AppRoutes() {
             {/* La misma pantalla, con el panel del alumno abierto. */}
             <Route path="students/:studentId" element={null} />
           </Route>
+          <Route path="/settings" element={screen('settings', <SettingsPage />)} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Route>

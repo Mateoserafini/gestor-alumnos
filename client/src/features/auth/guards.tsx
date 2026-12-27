@@ -34,7 +34,7 @@ function SessionUnavailable({ message }: { message: string }) {
 
 /** Rutas privadas: el encabezado con el menú y la pantalla pedida. */
 export function RequireAuth() {
-  const { state } = useAuth();
+  const { state, preferencesError, dismissPreferencesError } = useAuth();
   const { pathname, search, hash } = useLocation();
 
   switch (state.status) {
@@ -65,6 +65,11 @@ export function RequireAuth() {
           <AppShell userMenu={<UserMenu user={state.user} />}>
             <Outlet />
           </AppShell>
+          {preferencesError && (
+            <Notice tone="error" floating onDismiss={dismissPreferencesError}>
+              No se pudo guardar el cambio. Quedó como estaba. {preferencesError}
+            </Notice>
+          )}
         </UnsavedProvider>
       );
   }
